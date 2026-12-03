@@ -23,7 +23,7 @@ let
     description = "Frederik";
     system = "x86_64-linux";
     location = "de_DE.UTF-8";
-    stateVersion = "26.05";
+    stateVersion = "26.11";
     dotfilesDir = "/home/${username}/.dotfiles";
     printerIp = "";
     # Every entry maps 1:1 onto `modules.<category>.<name>.enable`
