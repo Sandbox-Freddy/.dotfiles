@@ -12,6 +12,7 @@
     clipboard-history
     color-picker
     dash-to-dock
+    in-picture
     system-monitor
     user-themes
   ];
