@@ -26,11 +26,13 @@ in {
     environment.systemPackages = with pkgs; [
       simple-scan
       (scantpaper.overrideAttrs (oldAttrs: {
-        disabledTests = (oldAttrs.disabledTests or []) ++ [
-          # Pillow cannot write ImageMagick's 16-bit grayscale test images as PNG.
-          "test_analyse_blank"
-          "test_analyse_dark"
-        ];
+        disabledTests =
+          (oldAttrs.disabledTests or [])
+          ++ [
+            # Pillow cannot write ImageMagick's 16-bit grayscale test images as PNG.
+            "test_analyse_blank"
+            "test_analyse_dark"
+          ];
       }))
     ];
   };
