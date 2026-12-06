@@ -9,6 +9,8 @@
     ./hardware-configuration.nix
   ];
 
+  boot.kernelPackages = pkgs.linuxPackages_latest;
+
   # Firmware key enrollment remains a separate, manual step.
   boot.lanzaboote = {
     enable = true;
