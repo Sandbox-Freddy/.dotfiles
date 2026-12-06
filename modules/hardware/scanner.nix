@@ -25,8 +25,13 @@ in {
 
     environment.systemPackages = with pkgs; [
       simple-scan
-      gscan2pdf
-      xsane
+      (scantpaper.overrideAttrs (oldAttrs: {
+        disabledTests = (oldAttrs.disabledTests or []) ++ [
+          # Pillow cannot write ImageMagick's 16-bit grayscale test images as PNG.
+          "test_analyse_blank"
+          "test_analyse_dark"
+        ];
+      }))
     ];
   };
 }
