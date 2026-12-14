@@ -10,6 +10,7 @@
   ];
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
+  boot.kernelParams = ["mem_sleep_default=s2idle"];
 
   # Firmware key enrollment remains a separate, manual step.
   boot.lanzaboote = {
