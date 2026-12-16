@@ -19,14 +19,27 @@ Handy aliases (`rebuild`, `switchnix`, `update`, `cleanup`, `nixfmt`) are define
 ## Layout
 
 ```
-flake.nix              Inputs + host definitions (mkNixosConfiguration)
-configuration.nix      Common settings shared by all hosts
-home.nix               Home Manager integration
-hosts/<host>/          Per-host config, hardware scan & variables.nix
-modules/               Toggleable modules (console, gui, hardware,
-                       software, system)
-variables/             Default variables + module toggles
+flake.nix                 Inputs + host definitions (mkNixosConfiguration)
+configuration.nix         Common settings shared by all hosts
+home.nix                  Home Manager integration
+hosts/<host>/             Per-host config, hardware scan & variables.nix
+modules/                  Modules (console, gui, hardware, software, system);
+                          most are toggled per host, a few common ones
+                          (aliases, sandbox, most of system/) are always on
+modules/console/sandbox/  `sandbox` command for isolated project folders
+variables/                Default variables + module toggles
+templates/                Starter flake + .envrc for per-project dev shells
+nix-settings.json         Nix features, substituters & keys (hosts and CI)
+nix-prefetch.sh           Puts the DisplayLink driver into the Nix store
+CLAUDE.md                 Notes for Claude Code on this repo's conventions
 ```
+
+## Project templates
+
+`nix flake init -t ~/.dotfiles` drops a starter `flake.nix` and a `.envrc`
+(`use flake`) into the current directory, so `direnv` loads the project's dev
+shell on `cd`. Add the packages the project needs to `devShells.default`. The
+same two files are offered in Nautilus' "New Document" menu.
 
 ## Configuration
 
@@ -45,6 +58,26 @@ modules.hardware.scanbutton.outputDir = "/mnt/paperless";
 
 Machine-local, untracked overrides go in `variables/local.nix` — these require
 `--impure`, otherwise they are silently ignored.
+
+## Sandboxes
+
+The `sandbox` command (available on every host) creates isolated project folders
+under `~/sandboxes/<name>`. Inside one, programs see only that folder and the
+packages listed in its `.sandbox/config.nix` — not your home, not your dotfiles,
+not other sandboxes, and no `nix`. Each sandbox has its own `HOME`, so tool
+configs and credentials (AWS, git, SSH) stay separate per sandbox.
+
+```bash
+sandbox new kunde-a              # create ~/sandboxes/kunde-a
+sandbox list                     # list sandboxes
+sandbox kunde-a                  # open fish inside it
+sandbox kunde-a -- aws s3 ls     # run a single command inside it
+```
+
+Software and network access are set per sandbox in
+`~/sandboxes/<name>/.sandbox/config.nix`. Details on usage, editors, git and
+security limits:
+[`modules/console/sandbox/README.md`](modules/console/sandbox/README.md) (German).
 
 ## License
 

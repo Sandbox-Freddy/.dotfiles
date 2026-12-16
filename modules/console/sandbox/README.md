@@ -1,6 +1,6 @@
 # Sandboxen
 
-Eine Sandbox ist ein Ordner unter `~/sandboxes/<name>`. Programme, die darin laufen, sehen **nur diesen Ordner** und **die Software aus seiner `.sandbox/config.nix`**. Dein Home, andere Sandboxen, `/etc`, alle anderen `/nix/store`-Pfade und `nix` selbst sind dort nicht vorhanden.
+Eine Sandbox ist ein Ordner unter `~/sandboxes/<name>`. Programme, die darin laufen, sehen **nur diesen Ordner** und **die Software aus seiner `.sandbox/config.nix`**. Dein Home, deine Dotfiles, andere Sandboxen, das `/etc` des Rechners, alle anderen `/nix/store`-Pfade und `nix` selbst sind dort nicht vorhanden.
 
 Technisch ist das eine Isolation über [bubblewrap](https://github.com/containers/bubblewrap) (Linux-Namespaces), keine VM. Die Logik steckt zentral in `sandbox.nix`. Eine Änderung dort gilt nach `rebuild` für alle Sandboxen.
 
@@ -11,7 +11,7 @@ sandbox new kunde-a              # ~/sandboxes/kunde-a anlegen
 sandbox list                     # alle Sandboxen anzeigen
 sandbox kunde-a                  # fish in der Sandbox öffnen, raus mit `exit`
 sandbox kunde-a -- aws s3 ls     # einzelnen Befehl in der Sandbox ausführen
-sandbox                          # Sandbox des aktuellen Ordners öffnen
+sandbox                          # Sandbox des aktuellen Ordners öffnen (nur unter ~/sandboxes/<name>/)
 ```
 
 ## Shell
@@ -20,7 +20,7 @@ In jeder Sandbox läuft **fish mit deinem oh-my-posh-Theme** (`modules/console/o
 
 - Das Theme wird beim `rebuild` übernommen. Änderungen daran wirken in der Sandbox also erst nach `rebuild`, anders als draußen.
 - Deine übrige Fish-Konfiguration fehlt in der Sandbox, also Funktionen wie `ranger-cd`, Aliase und atuin.
-- Eigene Einstellungen pro Sandbox gehören nach `.sandbox-home/.config/fish/config.fish`.
+- Eigene Einstellungen pro Sandbox gehören nach `.sandbox-home/.config/fish/config.fish`. Nur den Prompt kannst du dort nicht ändern, weil er erst nach dieser Datei gesetzt wird.
 - Git-Infos im Prompt erscheinen nur, wenn `git` in `config.nix` eingetragen ist.
 
 ## Aufbau
@@ -38,9 +38,14 @@ In jeder Sandbox läuft **fish mit deinem oh-my-posh-Theme** (`modules/console/o
 |---|---|
 | der Sandbox-Ordner | lesen und schreiben (außer `.sandbox/`: nur lesen) |
 | `HOME` | `.sandbox-home/` |
-| `/nix/store` | nur die Pakete aus `config.nix` und ihre Abhängigkeiten |
+| `/nix/store` | nur die Pakete aus `config.nix`, die Grundausstattung (siehe unten) und fish/oh-my-posh, jeweils mit Abhängigkeiten |
+| `/etc` | nur eine erzeugte `passwd`/`group` mit deinem Benutzer; bei Netzwerk zusätzlich `resolv.conf` und `hosts` des Rechners (nur lesbar) |
+| `/dev`, `/proc` | minimal: kein USB, kein YubiKey, keine GPU, kein Sound |
 | `/tmp` | leer und flüchtig |
+| `/run` | leer |
 | alles andere | nicht vorhanden |
+
+Ordner oberhalb der Sandbox, also `/home`, `/home/<user>` und `~/sandboxes`, gibt es nur als **leere Gerüste**. Sie sind nötig, damit die Sandbox in der Sandbox denselben Pfad hat wie draußen. Darin liegt jeweils nur der Unterordner, der zur Sandbox führt. Deine echten Dateien sind dort nicht.
 
 ## Software hinzufügen
 
@@ -56,9 +61,9 @@ packages = with pkgs; [
 
 Paketnamen findest du auf <https://search.nixos.org/packages>. Die Änderung greift beim nächsten `sandbox <name>`. Die Pakete kommen aus demselben nixpkgs wie das System, `update` + `rebuild` aktualisiert also auch die Sandboxen.
 
-In der Sandbox selbst lässt sich keine Software installieren, weil es dort kein `nix` gibt. Projektabhängigkeiten wie `pip install` (in einem `.venv`) oder `npm install` funktionieren, sie landen im Sandbox-Ordner.
+In der Sandbox selbst lässt sich keine Software installieren, weil es dort kein `nix` gibt. Projektabhängigkeiten wie `pip install` (in einem `.venv`) oder `npm install` lassen sich installieren und landen im Sandbox-Ordner. Sie brauchen dafür aber Netzwerk. Pakete mit **vorkompilierten Binaries** funktionieren oft nicht (siehe [Grenzen](#grenzen)).
 
-Immer dabei: fish, bash, coreutils, findutils, grep, sed, awk, diff, less.
+Immer dabei: fish, bash, coreutils, findutils, grep, sed, awk, diff, less, CA-Zertifikate.
 
 ## Netzwerk
 
@@ -115,13 +120,16 @@ VS Code, `.vscode/settings.json`:
 }
 ```
 
-`sandbox` ohne Argument öffnet die Sandbox des Ordners, in dem das Terminal startet.
+`sandbox` ohne Argument öffnet die Sandbox des Ordners, in dem das Terminal startet. Das klappt nur, wenn der Ordner unter `~/sandboxes/<name>/` liegt, sonst zeigt der Befehl nur die Hilfe an.
 
 Autovervollständigung funktioniert meist trotzdem, weil die Pakete im `/nix/store` auch von außen sichtbar sind. Für Python zum Beispiel in der Sandbox `python -m venv .venv` ausführen und im Editor `.venv/bin/python` als Interpreter wählen.
 
 ## Grenzen
 
 - Grafische Programme laufen in der Sandbox nicht, weil kein Wayland/X11 freigegeben ist.
+- **Vorkompilierte Binaries laufen oft nicht.** Viele `pip`-Wheels mit C-Erweiterungen, npm-Pakete mit nativen Binaries und heruntergeladene Tools erwarten `/lib64/ld-linux…` und Bibliotheken wie `libstdc++`. Die gibt es hier nicht, wie auf NixOS generell. Die Lösung ist, das Tool selbst bzw. die fehlende Bibliothek in `config.nix` einzutragen.
+- **Keine Hardware:** kein USB, keine GPU, kein Sound. Damit geht auch **kein YubiKey**, also kein SSH und keine Git-Signatur mit dem Key aus der Sandbox.
+- **Kein SSH-Agent** vom Rechner. SSH-Keys für die Sandbox liegen in `.sandbox-home/.ssh/`.
 - Bei `allowNetwork = true` gibt es keine Netzwerk-Isolation (kein Filtern nach Domains, `localhost` ist erreichbar).
 - Namespaces sind keine VM. Gegen Lücken im Kernel schützt die Sandbox nicht.
 
