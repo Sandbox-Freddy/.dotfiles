@@ -8,18 +8,23 @@
   pkgs,
   ...
 }: let
-  # The host's oh-my-posh theme (data owned by console/fish.nix), with the
-  # sandbox name prepended to the shell segment so it is obvious you are inside.
-  # The glyph is nf-fa-lock (U+F023).
+  # The host's oh-my-posh theme (data owned by console/fish.nix), adapted:
+  # - the shell segment gets the sandbox name prepended so it is obvious you
+  #   are inside; the glyph is nf-fa-lock (U+F023),
+  # - the git segment drops the host's ~/sandboxes exclusion, which exists so
+  #   the *host* prompt never runs git on repos a sandbox could have planted
+  #   (core.fsmonitor etc.); inside the jail, git is harmless.
   theme = let
     base = lib.importJSON ../oh-my-posh/theme/atomic.omp.json;
-    markShell = segment:
+    adapt = segment:
       if (segment.type or "") == "shell"
-      then segment // {template = " {{ .Env.SANDBOX_NAME }} " + segment.template;}
+      then segment // {template = " {{ .Env.SANDBOX_NAME }} " + segment.template;}
+      else if (segment.type or "") == "git"
+      then removeAttrs segment ["exclude_folders"]
       else segment;
     markBlock = block:
       if block ? segments
-      then block // {segments = map markShell block.segments;}
+      then block // {segments = map adapt block.segments;}
       else block;
   in
     pkgs.writeText "sandbox-theme.omp.json" (builtins.toJSON (base // {blocks = map markBlock base.blocks;}));

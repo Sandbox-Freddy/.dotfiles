@@ -16,7 +16,7 @@ sandbox                          # Sandbox des aktuellen Ordners öffnen (nur un
 
 ## Shell
 
-In jeder Sandbox läuft **fish mit deinem oh-my-posh-Theme** (`modules/console/oh-my-posh/theme/atomic.omp.json`). Vorne im Prompt steht zusätzlich ein Schloss mit dem Namen der Sandbox, zum Beispiel ` kunde-a`. Daran erkennst du, dass du drin bist. Auch der Hostname in der Sandbox ist der Name.
+In jeder Sandbox läuft **fish mit deinem oh-my-posh-Theme** (`modules/console/oh-my-posh/theme/atomic.omp.json`). Vorne im Prompt steht zusätzlich ein Schloss mit dem Namen der Sandbox, zum Beispiel ` kunde-a`. Daran erkennst du, dass du drin bist. Auch der Hostname in der Sandbox ist der Name.
 
 - Das Theme wird beim `rebuild` übernommen. Änderungen daran wirken in der Sandbox also erst nach `rebuild`, anders als draußen.
 - Deine übrige Fish-Konfiguration fehlt in der Sandbox, also Funktionen wie `ranger-cd`, Aliase und atuin.
@@ -96,33 +96,36 @@ Git wird für die Sandbox nicht gebraucht. Zum Klonen in der Sandbox trägst du 
 
 **Geklonte Repos mit eigenem `flake.nix`** lassen sich in der Sandbox nicht benutzen, weil es dort kein `nix` gibt. Schau in deren `flake.nix` nach, welche Pakete sie brauchen (meist unter `devShells`), und trag sie in `config.nix` ein.
 
-Führe fremde Flakes **nicht außerhalb** der Sandbox aus, also kein `nix develop` oder `nix run` im geklonten Ordner. Dasselbe gilt für deren `.envrc` (`direnv allow`) und für Tasks oder Launch-Configs in `.vscode/` oder `.zed/`. Das alles läuft sonst mit vollem Zugriff auf deinen Rechner.
+Führe fremde Flakes **nicht außerhalb** der Sandbox aus, also kein `nix develop` oder `nix run` im geklonten Ordner. Dasselbe gilt für alle anderen Dateien in der Sandbox, die Programme draußen ausführen könnten, siehe [Sicherheit](#sicherheit-sandbox-ordner-von-außen).
+
+## Sicherheit: Sandbox-Ordner von außen
+
+Der Sandbox-Ordner ist **innerhalb** der Sandbox beschreibbar. Alles darin kann also von Code aus der Sandbox stammen oder verändert worden sein. Wird so eine Datei **draußen** von einem Programm gelesen, das sie als Anweisung versteht, läuft der Code ohne Sandbox und mit vollem Zugriff auf deinen Rechner.
+
+Beispiele:
+
+- **Git:** Eine `.git/config` mit `core.fsmonitor = "<befehl>"` führt den Befehl bei jedem `git status` aus. Das gilt für den Sandbox-Ordner und für jedes geklonte Repo darin.
+- **Editoren:** `.vscode/` und `.zed/` (Tasks, Terminal-Profile, Pfade zu Tools), Git-Integration, Language Server, die ein `.venv/bin/python` oder `node_modules/.bin/…` aus dem Projekt starten.
+- **direnv:** `.envrc` nach `direnv allow`.
+
+Deshalb gilt: **`~/sandboxes/*` ist draußen nicht vertrauenswürdig.**
+
+- Git-Befehle für Sandbox-Repos **nur in der Sandbox** ausführen.
+- Der Fish-Prompt draußen fragt Git unter `~/sandboxes` nicht ab. Dafür sorgt `exclude_folders` im Git-Segment von `modules/console/oh-my-posh/theme/atomic.omp.json`. Ein bloßes `cd` in einen Sandbox-Ordner ist damit ungefährlich, das Prompt-Theme in der Sandbox selbst zeigt Git weiterhin an.
+- Kein `direnv allow`, `nix develop` oder `nix run` in Sandbox-Ordnern.
 
 ## Editoren (Zed, VS Code)
 
-Der Editor läuft **außerhalb** der Sandbox. Dateien bearbeiten funktioniert normal. Integriertes Terminal, Language Server, Extensions und Tasks laufen aber ohne Isolation.
+Der Editor läuft **außerhalb** der Sandbox, mit allen Risiken aus dem Abschnitt oben. Integriertes Terminal, Git-Integration, Language Server, Extensions und Tasks laufen ohne Isolation.
 
-Damit das Terminal im Editor automatisch in die Sandbox geht, öffne den Sandbox-Ordner im Editor und lege dort an:
+Wenn du einen Sandbox-Ordner im Editor öffnest:
 
-Zed, `.zed/settings.json`:
+- **VS Code:** Den Ordner im **eingeschränkten Modus** öffnen, also bei "Do you trust the authors?" auf *No* klicken. Dann laufen keine Tasks, keine Workspace-Einstellungen aus `.vscode/` und keine Extensions, die Code ausführen.
+- **Zed:** Zed fragt nicht nach Vertrauen. Liegen im Ordner `.zed/`-Einstellungen, die du nicht selbst geschrieben hast, solltest du ihn nicht in Zed öffnen.
+- **Keine Interpreter oder Tools aus dem Projekt** im Editor auswählen, zum Beispiel `.venv/bin/python`. Die Datei kann aus der Sandbox heraus ausgetauscht worden sein.
+- **Terminal:** Im Editor-Terminal `sandbox` eingeben, das öffnet die Sandbox des Ordners. Lege dafür keine Terminal-Einstellungen in `.vscode/` oder `.zed/` im Sandbox-Ordner an, denn Code aus der Sandbox könnte sie umschreiben.
 
-```json
-{ "terminal": { "shell": { "program": "sandbox" } } }
-```
-
-VS Code, `.vscode/settings.json`:
-
-```json
-{
-  "terminal.integrated.profiles.linux": { "sandbox": { "path": "sandbox" } },
-  "terminal.integrated.defaultProfile.linux": "sandbox",
-  "terminal.integrated.automationProfile.linux": { "path": "sandbox" }
-}
-```
-
-`sandbox` ohne Argument öffnet die Sandbox des Ordners, in dem das Terminal startet. Das klappt nur, wenn der Ordner unter `~/sandboxes/<name>/` liegt, sonst zeigt der Befehl nur die Hilfe an.
-
-Autovervollständigung funktioniert meist trotzdem, weil die Pakete im `/nix/store` auch von außen sichtbar sind. Für Python zum Beispiel in der Sandbox `python -m venv .venv` ausführen und im Editor `.venv/bin/python` als Interpreter wählen.
+`sandbox` ohne Argument klappt nur, wenn der Ordner unter `~/sandboxes/<name>/` liegt, sonst zeigt der Befehl nur die Hilfe an.
 
 ## Grenzen
 
@@ -136,5 +139,5 @@ Autovervollständigung funktioniert meist trotzdem, weil die Pakete im `/nix/sto
 ## Warum so gebaut
 
 - **`config.nix` statt eigenem Flake pro Sandbox:** Ein Flake im Sandbox-Ordner würde bei `nix run` den ganzen Ordner in den Store kopieren, inklusive `.sandbox-home/`-Credentials. Der Store ist für alle Benutzer lesbar. `sandbox` importiert nur die eine Datei `config.nix`.
-- **`.sandbox/` schreibgeschützt:** Sonst könnte Code in der Sandbox seine eigene Konfiguration umschreiben, zum Beispiel Netzwerk an, und beim nächsten Start mehr Rechte bekommen.
+- **`.sandbox/` schreibgeschützt:** Sonst könnte Code in der Sandbox seine eigene Konfiguration umschreiben, zum Beispiel Netzwerk an, und beim nächsten Start mehr Rechte bekommen. Das schützt nur die Sandbox-Konfiguration. Andere Dateien im Ordner, die Programme draußen lesen, bleiben ein Risiko (siehe [Sicherheit](#sicherheit-sandbox-ordner-von-außen)).
 - **`.sandbox/result`:** Das ist eine GC-Root, damit `cleanup` die Umgebung nicht löscht und der nächste Start nicht neu bauen muss.

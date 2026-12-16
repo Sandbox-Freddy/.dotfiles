@@ -74,6 +74,11 @@ sandbox kunde-a                  # open fish inside it
 sandbox kunde-a -- aws s3 ls     # run a single command inside it
 ```
 
+Everything in a sandbox folder is writable from inside the jail, so treat
+`~/sandboxes/*` as untrusted from the outside: run git there only inside the
+sandbox, and don't let host tools (editors, direnv) execute files from it. The
+host prompt skips git under `~/sandboxes` for this reason.
+
 Software and network access are set per sandbox in
 `~/sandboxes/<name>/.sandbox/config.nix`. Details on usage, editors, git and
 security limits:

@@ -40,6 +40,7 @@
             "{{ if gt .Ahead 0 }}#C792EA{{ end }}",
             "{{ if gt .Behind 0 }}#C792EA{{ end }}"
           ],
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "foreground": "#011627",
           "powerline_symbol": "\ue0b0",
           "options": {
