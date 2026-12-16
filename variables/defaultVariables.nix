@@ -23,9 +23,7 @@ let
     description = "Frederik";
     system = "x86_64-linux";
     location = "de_DE.UTF-8";
-    stateVersion = "26.11";
     dotfilesDir = "/home/${username}/.dotfiles";
-    printerIp = "";
     # Every entry maps 1:1 onto `modules.<category>.<name>.enable`
     # (see the generated mapping in configuration.nix), so names must match
     # the module paths and values must stay booleans.

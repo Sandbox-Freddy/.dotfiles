@@ -60,4 +60,9 @@
     intel-media-driver
     intel-vaapi-driver
   ];
+
+  # The release this machine was installed with. Never bump it on upgrades.
+  # Install release unknown; 25.05 is the oldest provable from git history.
+  # Lowering it further changes the docker daemon config, so verify first.
+  system.stateVersion = "25.05";
 }

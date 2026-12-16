@@ -2,8 +2,8 @@
 
 Modular NixOS setup for multiple hosts, built with [Flakes](https://nixos.wiki/wiki/Flakes) and [Home Manager](https://nix-community.github.io/home-manager/).
 
-- **Hosts:** `work`, `freddy-laptop`, `thinclient`
-- **Channel:** NixOS 26.05 (stable) + `nixos-unstable` overlay (`pkgs.unstable.*`)
+- **Hosts:** `work`, `freddy-laptop`, `freddy-pc`, `thinclient`
+- **Channel:** NixOS 26.11 (stable) + `nixos-unstable` overlay (`pkgs.unstable.*`)
 - **Desktop:** GNOME · **Shell:** Fish
 
 ## Usage
@@ -32,7 +32,7 @@ variables/             Default variables + module toggles
 
 Features are toggled per host in `hosts/<host>/variables.nix`, which deep-merges over
 `variables/defaultVariables.nix`. Key variables: `username`, `host`, `system`,
-`stateVersion`, `dotfilesDir`, and the nested `modules` set of booleans — each one maps
+`dotfilesDir`, and the nested `modules` set of booleans — each one maps
 automatically onto `modules.<category>.<name>.enable`.
 
 Settings that are not a simple on/off switch are set directly on the module option in

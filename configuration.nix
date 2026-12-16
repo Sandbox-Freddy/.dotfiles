@@ -1,6 +1,7 @@
 {
   pkgs,
   lib,
+  options,
   hostVariables,
   ...
 }: let
@@ -55,6 +56,12 @@ in {
 
   assertions = [
     {
+      # nixpkgs would silently fall back to the current release (with only a
+      # warning), which is exactly the per-upgrade bump this must never do.
+      assertion = options.system.stateVersion.highestPrio < (lib.mkOptionDefault null).priority;
+      message = "Set system.stateVersion in hosts/${hostVariables.host}/configuration.nix to the release this machine was installed with.";
+    }
+    {
       assertion = modulesWithoutToggle == [];
       message = ''
         These modules have no toggle in variables/defaultVariables.nix and can
@@ -70,7 +77,6 @@ in {
   modules = lib.mapAttrs (_: lib.mapAttrs (_: enable: {inherit enable;})) hostVariables.modules;
 
   networking.hostName = hostVariables.host;
-  system.stateVersion = hostVariables.stateVersion;
 
   boot.loader.timeout = 15;
   boot.loader.systemd-boot.enable = true;
@@ -128,14 +134,17 @@ in {
     flake = hostVariables.dotfilesDir;
   };
 
-  # git+file pins the nightly run to the last commit; the bare path would
-  # activate whatever happens to be in the working tree. --impure keeps
+  # Disabled on purpose: updates are applied manually with `rebuild`.
+  # The rest is kept so re-enabling is a one-line change.
+  # Pulls the pushed main branch, i.e. exactly what CI builds. A git+file
+  # ref to the local checkout does not work: the service runs as root and
+  # libgit2 refuses to open a repository owned by another user. --impure keeps
   # variables/local.nix in play, and --upgrade is a channel flag that does
   # nothing for a flake. flags merges with the module's own --refresh --flake.
   system.autoUpgrade = {
-    enable = true;
+    enable = false;
     allowReboot = true;
-    flake = "git+file://${hostVariables.dotfilesDir}";
+    flake = "github:Sandbox-Freddy/.dotfiles";
     operation = "switch";
     upgrade = false;
     flags = ["--impure"];

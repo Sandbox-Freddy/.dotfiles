@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A modular NixOS configuration (Nix Flakes + Home Manager) for three hosts: `work`, `freddy-laptop`, `thinclient`. Channel is NixOS 26.05 stable; `nixos-unstable` is available as an overlay via `pkgs.unstable.*`. Desktop is GNOME, shell is Fish. All Nix is formatted with **alejandra**.
+A modular NixOS configuration (Nix Flakes + Home Manager) for four hosts: `work`, `freddy-laptop`, `freddy-pc`, `thinclient`. Channel is NixOS 26.11 stable; `nixos-unstable` is available as an overlay via `pkgs.unstable.*`. Desktop is GNOME, shell is Fish. All Nix is formatted with **alejandra**.
 
 ## Commands
 
@@ -28,7 +28,7 @@ nix build '.#nixosConfigurations."work".config.system.build.toplevel' --impure
 
 Dev shell (provides `alejandra`): `nix develop`
 
-There is no test suite — CI validates by building all three host configurations plus an `alejandra --check .` job. A change is "verified" when the host builds.
+There is no test suite — CI validates by building all four host configurations plus an `alejandra --check .` job. A change is "verified" when the host builds.
 
 Note that the flake reads host files from the **git index**, so a newly created module must be `git add`-ed before it will evaluate.
 
@@ -70,7 +70,7 @@ User-scoped config goes through Home Manager inside a module's `config` block as
 
 - **New feature module:** create `modules/<category>/<name>.nix` following the option + `mkIf` convention, add a boolean toggle named exactly `<name>` in `variables/defaultVariables.nix` under `modules.<category>`, and `git add` the file. The import and the toggle mapping are both generic, so nothing else needs touching; skip the toggle and the build tells you. Enable per-host in `hosts/<host>/variables.nix`.
 - **Ungated common setting:** same, but skip the toggle and add the path (`<category>/<name>.nix`) to `ungatedModules` in `configuration.nix`.
-- **New host:** add `hosts/<host>/` (with `configuration.nix`, `hardware-configuration.nix`, `variables.nix`) and add the name to the `genAttrs` list in `flake.nix` and to `matrix.host` in `.github/workflows/build.yml`. `networking.hostName` and `system.stateVersion` come from the shared `configuration.nix`.
+- **New host:** add `hosts/<host>/` (with `configuration.nix`, `hardware-configuration.nix`, `variables.nix`) and add the name to the `genAttrs` list in `flake.nix` and to `matrix.host` in `.github/workflows/build.yml`. `networking.hostName` comes from the shared `configuration.nix`; `system.stateVersion` goes into the host's `configuration.nix` — set it to the release the machine is installed with and never bump it (an assertion fails the build if it is missing; `home.stateVersion` follows it).
 
 ## Notes
 
