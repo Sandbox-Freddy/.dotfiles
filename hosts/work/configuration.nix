@@ -81,4 +81,9 @@
   environment.shellAliases = {
     awsssologin = "aws sso login --no-browser --sso-session";
   };
+
+  # The release this machine was installed with. Never bump it on upgrades.
+  # Moving from the old shared 26.11 back to 24.05 flipped docker's
+  # live-restore to true and made home-manager pin gpg in the git config.
+  system.stateVersion = "24.05";
 }

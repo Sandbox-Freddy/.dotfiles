@@ -12,6 +12,13 @@
     {
       services.xserver.videoDrivers = lib.mkBefore ["displaylink" "modesetting"];
       systemd.services.dlm.wantedBy = ["multi-user.target"];
+
+      # Mutter 51.0/51.1 regression (mutter#5100, fixed by MR !5372, expected
+      # in 51.2): on GPUs without EGL_KHR_partial_update (radeonsi) it hands
+      # evdi 10-bit AR30 buffers, which evdi rejects, so every page flip fails
+      # and the DisplayLink screens stay dark. CPU copy mode sidesteps it.
+      # TODO: drop once pkgs.mutter >= 51.2.
+      environment.sessionVariables.MUTTER_DEBUG_MULTI_GPU_FORCE_COPY_MODE = "primary-gpu-cpu";
     }
 
     # GPUI has broken pointer coordinates on DisplayLink/Wayland, so Zed is

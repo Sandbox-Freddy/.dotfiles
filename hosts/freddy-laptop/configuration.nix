@@ -71,4 +71,7 @@
   # virtualisation.libvirtd.enable = false;
   # boot.blacklistedKernelModules = ["kvm-intel" "kvm-amd" "xpad"];
   # users.users.${hostVariables.username}.extraGroups = ["vboxusers"];
+
+  # The release this machine was installed with. Never bump it on upgrades.
+  system.stateVersion = "26.05";
 }
