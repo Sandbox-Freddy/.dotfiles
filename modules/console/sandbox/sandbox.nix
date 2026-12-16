@@ -3,10 +3,38 @@
 # are visible (bubblewrap). The isolation logic lives here, so a fix applies to
 # every sandbox after a rebuild. Next to this module: config.nix (written into
 # each new sandbox) and env.nix (builds its environment). Docs: ./README.md.
-{pkgs, ...}: let
+{
+  lib,
+  pkgs,
+  ...
+}: let
+  # The host's oh-my-posh theme (data owned by console/fish.nix), with the
+  # sandbox name prepended to the shell segment so it is obvious you are inside.
+  # The glyph is nf-fa-lock (U+F023).
+  theme = let
+    base = lib.importJSON ../oh-my-posh/theme/atomic.omp.json;
+    markShell = segment:
+      if (segment.type or "") == "shell"
+      then segment // {template = " {{ .Env.SANDBOX_NAME }} " + segment.template;}
+      else segment;
+    markBlock = block:
+      if block ? segments
+      then block // {segments = map markShell block.segments;}
+      else block;
+  in
+    pkgs.writeText "sandbox-theme.omp.json" (builtins.toJSON (base // {blocks = map markBlock base.blocks;}));
+
+  fishInit = pkgs.writeText "sandbox-init.fish" ''
+    set fish_greeting
+    ${lib.getExe pkgs.oh-my-posh} init fish --config ${theme} | source
+  '';
+
+  # The shell layer every sandbox gets, mounted next to its own packages.
+  shellClosure = pkgs.closureInfo {rootPaths = [pkgs.fish fishInit];};
+
   sandbox = pkgs.writeShellApplication {
     name = "sandbox";
-    runtimeInputs = [pkgs.bubblewrap];
+    runtimeInputs = [pkgs.bubblewrap pkgs.coreutils];
     text = ''
       base="$HOME/sandboxes"
 
@@ -94,7 +122,8 @@
           --ro-bind-data 3 /etc/passwd
           --ro-bind-data 4 /etc/group
           --clearenv
-          --setenv PATH "$env/bin"
+          --setenv PATH "$env/bin:${pkgs.fish}/bin"
+          --setenv SHELL ${lib.getExe pkgs.fish}
           --setenv HOME "$home"
           --setenv USER "$(id -un)"
           --setenv TERM "''${TERM:-xterm-256color}"
@@ -114,10 +143,10 @@
         fi
         while read -r path; do
           args+=(--ro-bind "$path" "$path")
-        done <"$built/store-paths"
+        done < <(sort -u "$built/store-paths" ${shellClosure}/store-paths)
 
         if [ $# -eq 0 ]; then
-          set -- "$env/bin/bash" --norc -i
+          set -- ${lib.getExe pkgs.fish} --init-command "source ${fishInit}"
         fi
 
         exec bwrap "''${args[@]}" -- "$@" \

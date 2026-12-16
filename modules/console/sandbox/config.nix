@@ -1,7 +1,7 @@
 # Sandbox-Konfiguration. Wird beim nächsten `sandbox <name>` übernommen.
 {pkgs}: {
   # Software in der Sandbox (Namen: https://search.nixos.org/packages).
-  # Immer dabei: bash, coreutils, findutils, grep, sed, awk, diff, less.
+  # Immer dabei: fish, bash, coreutils, findutils, grep, sed, awk, diff, less.
   packages = with pkgs; [
     # python3
   ];

@@ -9,12 +9,19 @@ Technisch ist das eine Isolation über [bubblewrap](https://github.com/container
 ```bash
 sandbox new kunde-a              # ~/sandboxes/kunde-a anlegen
 sandbox list                     # alle Sandboxen anzeigen
-sandbox kunde-a                  # Shell in der Sandbox öffnen, raus mit `exit`
+sandbox kunde-a                  # fish in der Sandbox öffnen, raus mit `exit`
 sandbox kunde-a -- aws s3 ls     # einzelnen Befehl in der Sandbox ausführen
 sandbox                          # Sandbox des aktuellen Ordners öffnen
 ```
 
-Der Prompt zeigt den Namen der Sandbox: `[kunde-a ordner]$`. Auch der Hostname in der Sandbox ist der Name.
+## Shell
+
+In jeder Sandbox läuft **fish mit deinem oh-my-posh-Theme** (`modules/console/oh-my-posh/theme/atomic.omp.json`). Vorne im Prompt steht zusätzlich ein Schloss mit dem Namen der Sandbox, zum Beispiel ` kunde-a`. Daran erkennst du, dass du drin bist. Auch der Hostname in der Sandbox ist der Name.
+
+- Das Theme wird beim `rebuild` übernommen. Änderungen daran wirken in der Sandbox also erst nach `rebuild`, anders als draußen.
+- Deine übrige Fish-Konfiguration fehlt in der Sandbox, also Funktionen wie `ranger-cd`, Aliase und atuin.
+- Eigene Einstellungen pro Sandbox gehören nach `.sandbox-home/.config/fish/config.fish`.
+- Git-Infos im Prompt erscheinen nur, wenn `git` in `config.nix` eingetragen ist.
 
 ## Aufbau
 
@@ -51,7 +58,7 @@ Paketnamen findest du auf <https://search.nixos.org/packages>. Die Änderung gre
 
 In der Sandbox selbst lässt sich keine Software installieren, weil es dort kein `nix` gibt. Projektabhängigkeiten wie `pip install` (in einem `.venv`) oder `npm install` funktionieren, sie landen im Sandbox-Ordner.
 
-Immer dabei: bash, coreutils, findutils, grep, sed, awk, diff, less.
+Immer dabei: fish, bash, coreutils, findutils, grep, sed, awk, diff, less.
 
 ## Netzwerk
 
