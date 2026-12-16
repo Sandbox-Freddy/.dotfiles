@@ -6,6 +6,12 @@
     # python3
   ];
 
+  # Zusätzliche Bibliotheken für vorkompilierte Programme (z. B. aus npm, pip).
+  # Immer dabei: libstdc++, openssl, zlib.
+  libraries = with pkgs; [
+    # libxml2
+  ];
+
   # true  = gleiches Netzwerk wie der Rechner (Internet, LAN, localhost).
   # false = kein Netzwerk.
   allowNetwork = true;

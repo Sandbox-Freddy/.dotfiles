@@ -103,8 +103,11 @@
           --argstr system ${pkgs.stdenv.hostPlatform.system} \
           --argstr configFile "$dir/.sandbox/config.nix")
         # Resolve outside: $built itself is not mounted inside, only the env closure.
-        local env
+        local env nix_ld ld ld_libs
         env=$(readlink -f "$built/env")
+        nix_ld=$(readlink -f "$built/nix-ld")
+        ld=$(readlink -f "$built/ld")
+        ld_libs=$(readlink -f "$built/ld-libs")
 
         # Stay in the current subfolder if we are already inside the sandbox.
         local workdir="$dir"
@@ -127,6 +130,8 @@
           --chdir "$workdir"
           --symlink "$env/bin/sh" /bin/sh
           --symlink "$env/bin/env" /usr/bin/env
+          # nix-ld (see env.nix), so prebuilt binaries find a loader.
+          --symlink "$nix_ld" "$(cat "$built/loader-path")"
           --ro-bind-data 3 /etc/passwd
           --ro-bind-data 4 /etc/group
           --clearenv
@@ -140,6 +145,8 @@
           --setenv SSL_CERT_FILE "$env/etc/ssl/certs/ca-bundle.crt"
           --setenv SANDBOX "$dir"
           --setenv SANDBOX_NAME "$name"
+          --setenv NIX_LD "$ld"
+          --setenv NIX_LD_LIBRARY_PATH "$ld_libs/lib"
           --setenv PS1 "[$name \\W]\\$ "
         )
         if [ "$(cat "$built/network")" = true ]; then

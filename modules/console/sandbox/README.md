@@ -62,9 +62,23 @@ packages = with pkgs; [
 
 Paketnamen findest du auf <https://search.nixos.org/packages>. Die Änderung greift beim nächsten `sandbox <name>`. Die Pakete kommen aus demselben nixpkgs wie das System, `update` + `rebuild` aktualisiert also auch die Sandboxen. Die Overlays des Systems gelten hier aber nicht, `pkgs.unstable.*` gibt es in `config.nix` also nicht.
 
-In der Sandbox selbst lässt sich keine Software installieren, weil es dort kein `nix` gibt. Projektabhängigkeiten wie `pip install` (in einem `.venv`) oder `npm install` lassen sich installieren und landen im Sandbox-Ordner. Sie brauchen dafür aber Netzwerk. Pakete mit **vorkompilierten Binaries** funktionieren oft nicht (siehe [Grenzen](#grenzen)).
+In der Sandbox selbst lässt sich keine Software installieren, weil es dort kein `nix` gibt. Projektabhängigkeiten wie `pip install` (in einem `.venv`) oder `npm install` lassen sich installieren und landen im Sandbox-Ordner. Sie brauchen dafür aber Netzwerk. Pakete mit **vorkompilierten Binaries** laufen über nix-ld (siehe [Vorkompilierte Binaries](#vorkompilierte-binaries)).
 
 Immer dabei: fish, bash, coreutils, findutils, grep, sed, awk, diff, less, CA-Zertifikate.
+
+## Vorkompilierte Binaries
+
+Viele `pip`-Wheels, npm-Pakete mit nativen Binaries (z. B. `@pnpm/exe`, das pnpm bei einem `packageManager`-Eintrag selbst lädt) und heruntergeladene Tools erwarten den Loader `/lib64/ld-linux-x86-64.so.2`. Den gibt es auf NixOS nicht. In jeder Sandbox liegt dort deshalb [nix-ld](https://github.com/nix-community/nix-ld), das solche Programme mit dem Loader und den Bibliotheken aus Nix startet. Immer dabei sind libstdc++, openssl und zlib.
+
+Meldet ein Programm eine fehlende Bibliothek (`error while loading shared libraries: libfoo.so`), trägst du das passende Paket in `config.nix` ein:
+
+```nix
+libraries = with pkgs; [
+  libxml2
+];
+```
+
+Programme, die weitere feste Pfade wie `/usr/lib/…` erwarten, laufen trotzdem nicht. Dann hilft nur, das Tool selbst unter `packages` einzutragen.
 
 ## Netzwerk
 
@@ -132,7 +146,7 @@ Wenn du einen Sandbox-Ordner im Editor öffnest:
 ## Grenzen
 
 - Grafische Programme laufen in der Sandbox nicht, weil kein Wayland/X11 freigegeben ist.
-- **Vorkompilierte Binaries laufen oft nicht.** Viele `pip`-Wheels mit C-Erweiterungen, npm-Pakete mit nativen Binaries und heruntergeladene Tools erwarten `/lib64/ld-linux…` und Bibliotheken wie `libstdc++`. Die gibt es hier nicht, wie auf NixOS generell. Die Lösung ist, das Tool selbst bzw. die fehlende Bibliothek in `config.nix` einzutragen.
+- **Vorkompilierte Binaries** laufen nur, wenn ihnen Loader und Bibliotheken reichen (siehe [oben](#vorkompilierte-binaries)). Feste FHS-Pfade wie `/usr/lib/…` gibt es nicht.
 - **Keine Hardware:** kein USB, keine GPU, kein Sound. Damit geht auch **kein YubiKey**, also kein SSH und keine Git-Signatur mit dem Key aus der Sandbox.
 - **Kein SSH-Agent** vom Rechner. SSH-Keys für die Sandbox liegen in `.sandbox-home/.ssh/`.
 - Bei `allowNetwork = true` gibt es keine Netzwerk-Isolation (kein Filtern nach Domains, `localhost` ist erreichbar).
