@@ -58,11 +58,11 @@ in {
   config = lib.mkIf cfg.enable { /* ... */ };
 }
 ```
-`modules/default.nix` imports **every** `.nix` file below itself via `lib.filesystem.listFilesRecursive` — there are no per-category `default.nix` files to maintain. Categories: `console`, `gui`, `hardware`, `software`, `system`. A module that ships data files gets a subdirectory holding `<name>/<name>.nix` next to them; a subdirectory *without* that inner file is a plain data directory owned by another module (`console/oh-my-posh`, read by `console/fish.nix`).
+`modules/default.nix` imports every module automatically — there are no per-category `default.nix` files to maintain. Categories: `console`, `gui`, `hardware`, `software`, `system`. A module is exactly `<category>/<name>.nix` or `<category>/<name>/<name>.nix`; the latter is for a module that ships data files next to it, and any other file in that subdirectory — `.nix` files included (`console/sandbox/env.nix`) — is data, not imported. A subdirectory *without* the inner `<name>.nix` is a plain data directory owned by another module (`console/oh-my-posh`, read by `console/fish.nix`). `configuration.nix` derives the expected toggles from the same rule.
 
 `configuration.nix` asserts that every gated module has a matching toggle, so a module you forget to wire up fails the build by name instead of silently never loading. Modules that are intentionally ungated are listed in `ungatedModules` there. The opposite mistake — a toggle with no module — is already caught by the module system itself.
 
-`modules/console/aliases.nix` and everything under `modules/system/` except `bootanimation.nix` and `ssh.nix` are deliberately *ungated* common settings rather than toggleable features.
+`modules/console/aliases.nix`, `modules/console/sandbox/sandbox.nix` and everything under `modules/system/` except `bootanimation.nix` and `ssh.nix` are deliberately *ungated* common settings rather than toggleable features.
 
 User-scoped config goes through Home Manager inside a module's `config` block as `home-manager.users.${hostVariables.username} = { ... };` (see `modules/software/git.nix`).
 
@@ -78,4 +78,5 @@ User-scoped config goes through Home Manager inside a module's `config` block as
 - `nix-settings.json` is the single source of truth for `experimental-features`, `substituters`, and `trusted-public-keys`. `modules/system/flakes.nix` reads it into `nix.settings` for every built host, and `.github/actions/setup-nix-cachix` reads the same file (via `jq`) to configure the CI runner's Nix install — update it once, both sides pick it up.
 - `nix-prefetch.sh` puts the DisplayLink driver archive into the store (the package is `requireFile`-based); re-run it when the upstream URL changes. Used by `modules/hardware/displaylink.nix`, and run by CI (via `setup-nix-cachix`) before each build.
 - `templates/` holds a starter dev-environment flake (`flake.nix` + `.envrc` with `use flake`) for scaffolding per-project `direnv` shells. It has two consumers, so keep it to exactly the files a new project should get: the `templates.default` flake output (`nix flake init -t ~/.dotfiles`, which copies the directory verbatim), and `modules/gui/gnome.nix`, which offers the same two files in Nautilus' "New Document" menu.
+- `modules/console/sandbox/` (ungated) installs the `sandbox` command: named bubblewrap jails under `~/sandboxes/<name>` that see only their own folder and the packages from its `.sandbox/config.nix`, built with the system's nixpkgs. The isolation logic is central here so fixes reach every sandbox on rebuild; `config.nix` (copied into each new sandbox) and `env.nix` (builds its environment, called via `nix build --file`) are data files next to the module. User docs and design rationale: `modules/console/sandbox/README.md`.
 - Untracked: `variables/local.nix`, `.direnv`, `.idea` (see `.gitignore`).

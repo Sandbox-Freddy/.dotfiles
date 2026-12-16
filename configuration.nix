@@ -7,6 +7,7 @@
 }: let
   ungatedModules = [
     "console/aliases.nix"
+    "console/sandbox/sandbox.nix"
     "system/flakes.nix"
     "system/i18n.nix"
     "system/keybindings.nix"
