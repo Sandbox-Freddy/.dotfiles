@@ -43,6 +43,7 @@ In jeder Sandbox läuft **fish mit deinem oh-my-posh-Theme** (`modules/console/o
 | `/dev`, `/proc` | minimal: kein USB, kein YubiKey, keine GPU, kein Sound |
 | `/tmp` | leer und flüchtig |
 | `/run` | leer |
+| `/bin/sh`, `/usr/bin/env` | Symlinks auf bash bzw. env aus der Sandbox, damit Skripte mit `#!/bin/sh` oder `#!/usr/bin/env` laufen |
 | alles andere | nicht vorhanden |
 
 Ordner oberhalb der Sandbox, also `/home`, `/home/<user>` und `~/sandboxes`, gibt es nur als **leere Gerüste**. Sie sind nötig, damit die Sandbox in der Sandbox denselben Pfad hat wie draußen. Darin liegt jeweils nur der Unterordner, der zur Sandbox führt. Deine echten Dateien sind dort nicht.
@@ -59,7 +60,7 @@ packages = with pkgs; [
 ];
 ```
 
-Paketnamen findest du auf <https://search.nixos.org/packages>. Die Änderung greift beim nächsten `sandbox <name>`. Die Pakete kommen aus demselben nixpkgs wie das System, `update` + `rebuild` aktualisiert also auch die Sandboxen.
+Paketnamen findest du auf <https://search.nixos.org/packages>. Die Änderung greift beim nächsten `sandbox <name>`. Die Pakete kommen aus demselben nixpkgs wie das System, `update` + `rebuild` aktualisiert also auch die Sandboxen. Die Overlays des Systems gelten hier aber nicht, `pkgs.unstable.*` gibt es in `config.nix` also nicht.
 
 In der Sandbox selbst lässt sich keine Software installieren, weil es dort kein `nix` gibt. Projektabhängigkeiten wie `pip install` (in einem `.venv`) oder `npm install` lassen sich installieren und landen im Sandbox-Ordner. Sie brauchen dafür aber Netzwerk. Pakete mit **vorkompilierten Binaries** funktionieren oft nicht (siehe [Grenzen](#grenzen)).
 
@@ -87,7 +88,7 @@ aws sso login --use-device-code    # in der Sandbox gibt es keinen Browser
 
 Bei `--use-device-code` zeigt die CLI einen Link und einen Code an. Den Link öffnest du außerhalb im normalen Browser.
 
-- **Niemals Zugangsdaten in `config.nix` schreiben.** Sie würden im Nix-Store landen, und den kann jeder Benutzer lesen.
+- **Niemals Zugangsdaten in `config.nix` schreiben.** Sie würden im Nix-Store landen, und den kann jeder Benutzer lesen. Dasselbe gilt für Dateipfade: Ein relativer Pfad wie `./datei` in `config.nix` kopiert diese Datei in den Store.
 - Wenn möglich, SSO oder kurzlebige Credentials statt dauerhafter Access Keys verwenden.
 
 ## Git und fremde Repos
@@ -111,7 +112,8 @@ Beispiele:
 Deshalb gilt: **`~/sandboxes/*` ist draußen nicht vertrauenswürdig.**
 
 - Git-Befehle für Sandbox-Repos **nur in der Sandbox** ausführen.
-- Der Fish-Prompt draußen fragt Git unter `~/sandboxes` nicht ab. Dafür sorgt `exclude_folders` im Git-Segment von `modules/console/oh-my-posh/theme/atomic.omp.json`. Ein bloßes `cd` in einen Sandbox-Ordner ist damit ungefährlich, das Prompt-Theme in der Sandbox selbst zeigt Git weiterhin an.
+- Der Fish-Prompt draußen ruft unter `~/sandboxes` weder Git noch Sprach-Tools (node, python, rust, .NET usw.) auf. Dafür sorgt `exclude_folders` in den entsprechenden Segmenten von `modules/console/oh-my-posh/theme/atomic.omp.json`. Der Prompt in der Sandbox selbst zeigt alles weiterhin an.
+- **Das gilt nur für Pfade, die wirklich mit `~/sandboxes/` beginnen.** oh-my-posh löst keine Symlinks auf. Lege also **keine Symlinks** auf Sandbox-Ordner an, zum Beispiel `~/projekte/kunde-a -> ~/sandboxes/kunde-a`. Ein `cd` über so einen Link würde Git wieder draußen ausführen. Code aus der Sandbox kann solche Links nicht selbst anlegen.
 - Kein `direnv allow`, `nix develop` oder `nix run` in Sandbox-Ordnern.
 
 ## Editoren (Zed, VS Code)

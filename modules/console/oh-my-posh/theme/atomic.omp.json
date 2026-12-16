@@ -82,6 +82,7 @@
           "style": "diamond",
           "template": "\ue718 {{ if .PackageManagerIcon }}{{ .PackageManagerIcon }} {{ end }}{{ .Full }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "node"
         },
         {
@@ -91,6 +92,7 @@
           "style": "diamond",
           "template": "\ue235 {{ if .Error }}{{ .Error }}{{ else }}{{ if .Venv }}{{ .Venv }} {{ end }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "python"
         },
         {
@@ -100,6 +102,7 @@
           "style": "diamond",
           "template": "\ue738 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "java"
         },
         {
@@ -109,6 +112,7 @@
           "style": "diamond",
           "template": "\ue77f {{ if .Unsupported }}\uf071{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "dotnet"
         },
         {
@@ -118,6 +122,7 @@
           "style": "diamond",
           "template": "\ue626 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "go"
         },
         {
@@ -127,6 +132,7 @@
           "style": "diamond",
           "template": "\ue7a8 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "rust"
         },
         {
@@ -136,6 +142,7 @@
           "style": "diamond",
           "template": "\ue798 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "dart"
         },
         {
@@ -145,6 +152,7 @@
           "style": "diamond",
           "template": "\ue753 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "angular"
         },
         {
@@ -154,6 +162,7 @@
           "style": "diamond",
           "template": "\u03b1 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "aurelia"
         },
         {
@@ -163,6 +172,7 @@
           "style": "diamond",
           "template": "{{ if .Error }}{{ .Error }}{{ else }}Nx {{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "nx"
         },
         {
@@ -172,6 +182,7 @@
           "style": "diamond",
           "template": "<#ca3c34>\ue624</> {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "julia"
         },
         {
@@ -181,6 +192,7 @@
           "style": "diamond",
           "template": "\ue791 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "ruby"
         },
         {
@@ -190,6 +202,7 @@
           "style": "diamond",
           "template": "\uf104<#f5bf45>\uf0e7</>\uf105 {{ if .Error }}{{ .Error }}{{ else }}{{ .Full }}{{ end }}",
           "trailing_diamond": "\ue0b4 ",
+          "exclude_folders": ["~/sandboxes(/.*)?"],
           "type": "azfunc"
         },
         {

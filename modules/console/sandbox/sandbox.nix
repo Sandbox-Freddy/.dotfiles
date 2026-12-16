@@ -11,17 +11,17 @@
   # The host's oh-my-posh theme (data owned by console/fish.nix), adapted:
   # - the shell segment gets the sandbox name prepended so it is obvious you
   #   are inside; the glyph is nf-fa-lock (U+F023),
-  # - the git segment drops the host's ~/sandboxes exclusion, which exists so
-  #   the *host* prompt never runs git on repos a sandbox could have planted
-  #   (core.fsmonitor etc.); inside the jail, git is harmless.
+  # - every segment drops the host's ~/sandboxes exclusion, which exists so the
+  #   *host* prompt never runs git or language tools on files a sandbox could
+  #   have planted (core.fsmonitor etc.); inside the jail, that is harmless.
   theme = let
     base = lib.importJSON ../oh-my-posh/theme/atomic.omp.json;
-    adapt = segment:
+    adapt = segment: let
+      inJail = removeAttrs segment ["exclude_folders"];
+    in
       if (segment.type or "") == "shell"
-      then segment // {template = " {{ .Env.SANDBOX_NAME }} " + segment.template;}
-      else if (segment.type or "") == "git"
-      then removeAttrs segment ["exclude_folders"]
-      else segment;
+      then inJail // {template = " {{ .Env.SANDBOX_NAME }} " + segment.template;}
+      else inJail;
     markBlock = block:
       if block ? segments
       then block // {segments = map adapt block.segments;}
@@ -62,6 +62,9 @@
       check_name() {
         [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
           die "ungültiger Name '$1' (erlaubt: Buchstaben, Ziffern, . _ -)"
+        case "$1" in
+          new | list | help) die "'$1' ist ein Befehl und kein Sandbox-Name" ;;
+        esac
       }
 
       new() {
