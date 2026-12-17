@@ -37,7 +37,8 @@
   env = pkgs.buildEnv {
     name = "sandbox-env";
     # The same tool from config.nix and a flake, or from two flakes, collides;
-    # the first one in this list wins (config.nix, then flakes in order).
+    # the first one in this list wins: config.nix, then the built-in base tools,
+    # then flakes in order.
     ignoreCollisions = true;
     paths =
       cfg.packages

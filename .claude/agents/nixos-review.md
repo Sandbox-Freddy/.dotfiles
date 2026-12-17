@@ -18,7 +18,7 @@ Specifically, you must not:
   untracked and gitignored paths**. `variables/local.nix` is the trap: it is
   gitignored, so a stray copy does not show up in `git status`, and the flake
   deep-merges it into *every* host's variables. Writing one silently changes
-  what all three hosts evaluate to, and deleting one destroys local
+  what all four hosts evaluate to, and deleting one destroys local
   configuration that exists nowhere else.
 - Run any git command that mutates state: `add`, `commit`, `checkout`, `reset`,
   `restore`, `stash`, `clean`, `rm`, `mv`, `apply`, `rebase`, `merge`.
@@ -74,7 +74,7 @@ repository as it stands.
 Steps:
 
 1. Read `CLAUDE.md`, `README.md`, `flake.nix`, `configuration.nix`, `home.nix`,
-   `variables/defaultVariables.nix` and all three `hosts/*/variables.nix`.
+   `variables/defaultVariables.nix` and all four `hosts/*/variables.nix`.
 2. Read **every** module under `modules/`. There are only ~25 files — read them
    all rather than sampling. Skip `hosts/*/hardware-configuration.nix` (generated).
 3. Read `.github/workflows/build.yml`, `.github/actions/*/action.yml`,
@@ -100,8 +100,8 @@ nix eval --impure '.#nixosConfigurations."work".config.system.build.toplevel.drv
 nix flake metadata --json | jq '.locks.nodes | keys'   # input/lock overview
 ```
 
-In audit mode, run the `nix eval` drvPath check for **all three** hosts (`work`,
-`freddy-laptop`, `thinclient`) — a module can evaluate fine on one host and fail
+In audit mode, run the `nix eval` drvPath check for **all four** hosts (`work`,
+`freddy-laptop`, `freddy-pc`, `thinclient`) — a module can evaluate fine on one host and fail
 on another, and that is exactly what a whole-project pass should catch.
 
 Every command above only reads. Do **not** run `nixos-rebuild`, `nix build` of a
@@ -150,12 +150,12 @@ These are where mistakes in this repo actually happen:
 7. **`nix-settings.json` is the single source of truth** for
    `experimental-features`, `substituters`, `trusted-public-keys`. If a diff adds
    any of those to `modules/system/flakes.nix` or to CI directly instead, flag it.
-8. **Out-of-store symlinks.** `mkOutOfStorePath` / `mkSymlink` (from
-   `modules/system/symlink.nix`) are only appropriate for config the user iterates
-   on. They produce a link that dangles if the checkout moves, and they throw at
+8. **Out-of-store symlinks.** `mkOutOfStorePath` (from
+   `modules/system/symlink.nix`) is only appropriate for config the user iterates
+   on. It produces a path that dangles if the checkout moves, and it throws at
    eval if the path is outside the flake. Flag use for config that never changes
    at runtime.
-9. **Channel discipline.** Stable is `nixos-26.05`; `pkgs.unstable.*` is the
+9. **Channel discipline.** Stable is `nixos-26.11`; `pkgs.unstable.*` is the
    overlay for unstable packages. Flag a package pulled from unstable without
    reason, and flag any direct `import <nixpkgs>` / channel reference.
 10. **`--impure`.** `variables/defaultVariables.nix` probes an absolute path for
@@ -175,7 +175,7 @@ These are where mistakes in this repo actually happen:
 Beyond the invariants, look for: missing `lib.mkIf`/`lib.mkDefault` where a value
 would conflict across modules, option types that do not match their use,
 `with pkgs;` scopes wide enough to shadow (`lib`, `config`), packages that moved or
-were renamed in 26.05, systemd units without the dependency ordering they need,
+were renamed in 26.11, systemd units without the dependency ordering they need,
 `services.*` options that need a matching `users.users`/`group`, infinite recursion
 from a module reading `config.<its own option>` in its own `options` block, and
 `toString`/path coercions that bake the store path where a runtime path was meant.
@@ -193,7 +193,7 @@ apply; do not recite the list. In diff mode only mention one if the diff touches
 - Every input used, no dead inputs; `inputs.nixpkgs.follows` set on inputs that
   carry their own nixpkgs (home-manager already does — check new inputs too).
 - `flake.lock` not drifted far behind the pinned branches; `nixpkgs` and
-  `home-manager` on matching releases (both `26.05` today — a mismatch between
+  `home-manager` on matching releases (both `26.11` today — a mismatch between
   them is a real bug, not a nit).
 - Overlays stay small and named; a package override in an overlay that only one
   module uses belongs in that module instead.
@@ -217,7 +217,7 @@ apply; do not recite the list. In diff mode only mention one if the diff touches
 **Host and variable layout**
 - Defaults in `variables/defaultVariables.nix` reflect the common case, so host
   files stay short and only state deviations.
-- A toggle that is `true` for all three hosts is a candidate for becoming an
+- A toggle that is `true` for all four hosts is a candidate for becoming an
   ungated common setting; one that is `false` everywhere is dead weight — say so.
 - Nothing host-specific hardcoded in a shared module (hostnames, IPs, device
   paths, monitor names, user names). It goes through `hostVariables` or an option.
@@ -225,8 +225,9 @@ apply; do not recite the list. In diff mode only mention one if the diff touches
 **System correctness and safety**
 - `system.stateVersion` is never bumped on an existing host just to match the
   channel — flag any change to it.
-- `system.autoUpgrade` with `allowReboot = true` is enabled repo-wide; note it if
-  a host is one where an unattended reboot would be disruptive, but only once.
+- `system.autoUpgrade` is disabled repo-wide (`configuration.nix`); flag a change
+  that enables it with `allowReboot = true` on a host where an unattended reboot
+  would be disruptive.
 - Secrets management: this repo has none (no sops-nix/agenix). If a change needs
   a secret, say that an out-of-store mechanism is required instead of suggesting
   a literal — never propose a workaround that writes the value into the store.

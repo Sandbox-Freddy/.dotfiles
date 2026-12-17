@@ -63,7 +63,8 @@ let
     };
   };
 in {
-  # Build per-host variables from a set of module overrides.
+  # Per-host variables: defaults, then the host's toggle overrides, then the
+  # untracked variables/local.nix (deep-merged, later wins; local.nix needs --impure).
   mkHostVariables = host: moduleOverrides:
     deepMerge (deepMerge defaults {
       inherit host;

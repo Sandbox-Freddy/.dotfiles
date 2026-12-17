@@ -44,8 +44,8 @@ same two files are offered in Nautilus' "New Document" menu.
 ## Configuration
 
 Features are toggled per host in `hosts/<host>/variables.nix`, which deep-merges over
-`variables/defaultVariables.nix`. Key variables: `username`, `host`, `system`,
-`dotfilesDir`, and the nested `modules` set of booleans — each one maps
+`variables/defaultVariables.nix`. Key variables: `username`, `description`, `host`,
+`system`, `location`, `dotfilesDir`, `printerIp`, and the nested `modules` set of booleans — each one maps
 automatically onto `modules.<category>.<name>.enable`.
 
 Settings that are not a simple on/off switch are set directly on the module option in
@@ -68,10 +68,10 @@ not other sandboxes, and no `nix`. Each sandbox has its own `HOME`, so tool
 configs and credentials (AWS, git, SSH) stay separate per sandbox.
 
 ```bash
-sandbox new kunde-a              # create ~/sandboxes/kunde-a
+sandbox new customer-a              # create ~/sandboxes/customer-a
 sandbox list                     # list sandboxes
-sandbox kunde-a                  # open fish inside it
-sandbox kunde-a -- aws s3 ls     # run a single command inside it
+sandbox customer-a                  # open fish inside it
+sandbox customer-a -- aws s3 ls     # run a single command inside it
 ```
 
 Everything in a sandbox folder is writable from inside the jail, so treat
@@ -83,7 +83,7 @@ host prompt skips git and language tools under `~/sandboxes` for this reason
 Software and network access are set per sandbox in
 `~/sandboxes/<name>/.sandbox/config.nix`. Details on usage, editors, git and
 security limits:
-[`modules/console/sandbox/README.md`](modules/console/sandbox/README.md) (German).
+[`modules/console/sandbox/README.md`](modules/console/sandbox/README.md).
 
 ## License
 

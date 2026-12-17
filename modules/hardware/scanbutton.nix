@@ -19,7 +19,6 @@
   ];
 
   scanScript = pkgs.writeShellScript "scanbutton-scan.sh" ''
-    #!/usr/bin/env bash
     set -euo pipefail
 
     SCANIMAGE_BIN="${saneBin}/scanimage"
@@ -250,13 +249,6 @@ in {
         message = "modules.hardware.scanbutton needs modules.hardware.scanner for hardware.sane";
       }
     ];
-
-    users.users.${hostVariables.username} = {
-      extraGroups = [
-        "scanner"
-        "lp"
-      ];
-    };
 
     environment.systemPackages = with pkgs; [
       scanbd

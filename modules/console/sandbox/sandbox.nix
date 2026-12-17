@@ -68,12 +68,12 @@
 
       usage() {
         cat <<EOF
-      Benutzung:
-        sandbox new <name>              neue Sandbox in $base/<name> anlegen
-        sandbox list                    alle Sandboxen anzeigen
-        sandbox <name>                  Shell in der Sandbox öffnen
-        sandbox <name> -- <befehl>      einzelnen Befehl in der Sandbox ausführen
-        sandbox                         Sandbox des aktuellen Ordners öffnen
+      Usage:
+        sandbox new <name>              create a new sandbox in $base/<name>
+        sandbox list                    list all sandboxes
+        sandbox <name>                  open a shell in the sandbox
+        sandbox <name> -- <command>     run a single command in the sandbox
+        sandbox                         open the sandbox of the current folder
       EOF
       }
 
@@ -84,21 +84,21 @@
 
       check_name() {
         [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
-          die "ungültiger Name '$1' (erlaubt: Buchstaben, Ziffern, . _ -)"
+          die "invalid name '$1' (allowed: letters, digits, . _ -)"
         case "$1" in
-          new | list | help) die "'$1' ist ein Befehl und kein Sandbox-Name" ;;
+          new | list | help) die "'$1' is a command, not a sandbox name" ;;
         esac
       }
 
       new() {
         check_name "$1"
         local dir="$base/$1"
-        [ -e "$dir" ] && die "$dir existiert bereits"
+        [ -e "$dir" ] && die "$dir already exists"
         mkdir -p "$dir/.sandbox"
         install -m 644 ${./config.nix} "$dir/.sandbox/config.nix"
-        echo "Sandbox angelegt: $dir"
-        echo "Software eintragen in: $dir/.sandbox/config.nix"
-        echo "Starten mit: sandbox $1"
+        echo "Sandbox created: $dir"
+        echo "Add software in: $dir/.sandbox/config.nix"
+        echo "Start with: sandbox $1"
       }
 
       list() {
@@ -121,15 +121,15 @@
         : >"$tmp/installables"
         while IFS= read -r rel; do
           case "/$rel/" in
-            //* | */../* | */./*) die "Flake-Pfad '$rel': relativ zum Sandbox-Ordner angeben, ohne . und .." ;;
+            //* | */../* | */./*) die "flake path '$rel': must be relative to the sandbox folder, without . and .." ;;
           esac
-          src=$(realpath -e -- "$root/$rel") || die "Flake '$rel' gibt es nicht"
+          src=$(realpath -e -- "$root/$rel") || die "flake '$rel' does not exist"
           case "$src/" in
             "$root"/*) ;;
-            *) die "Flake '$rel' liegt außerhalb der Sandbox" ;;
+            *) die "flake '$rel' is outside the sandbox" ;;
           esac
           if [ ! -f "$src/flake.nix" ] || [ -L "$src/flake.nix" ]; then
-            die "Flake '$rel': keine flake.nix"
+            die "flake '$rel': no flake.nix"
           fi
           i=$((i + 1))
           mkdir "$tmp/$i"
@@ -141,7 +141,7 @@
           nix eval --raw --no-write-lock-file --option accept-flake-config false \
             "path:$tmp/$i#devShells.${pkgs.stdenv.hostPlatform.system}.default" \
             --apply "$(cat ${devShellPackages})" >>"$tmp/installables" ||
-            die "Flake '$rel' ließ sich nicht auswerten (braucht sie Dateien außer flake.nix/flake.lock?)"
+            die "flake '$rel' failed to evaluate (does it need files besides flake.nix/flake.lock?)"
         done
         local installables
         mapfile -t installables <"$tmp/installables"
@@ -156,7 +156,7 @@
         check_name "$name"
         local dir="$base/$name"
         [ -f "$dir/.sandbox/config.nix" ] ||
-          die "Sandbox '$name' gibt es nicht (anlegen mit: sandbox new $name)"
+          die "sandbox '$name' does not exist (create it with: sandbox new $name)"
 
         local envArgs=(
           --file ${./env.nix}
@@ -260,7 +260,7 @@
       case "''${1:-}" in
         -h | --help | help) usage ;;
         new)
-          [ $# -eq 2 ] || die "Benutzung: sandbox new <name>"
+          [ $# -eq 2 ] || die "usage: sandbox new <name>"
           new "$2"
           ;;
         list) list ;;
@@ -278,7 +278,7 @@
           name=$1
           shift
           if [ $# -gt 0 ]; then
-            [ "$1" = "--" ] || die "Befehle nach '--' angeben: sandbox $name -- <befehl>"
+            [ "$1" = "--" ] || die "pass commands after '--': sandbox $name -- <command>"
             shift
           fi
           enter "$name" "$@"

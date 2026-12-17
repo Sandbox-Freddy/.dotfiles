@@ -1,6 +1,7 @@
 {
   hostVariables,
   config,
+  lib,
   ...
 }: {
   nix = let
@@ -8,7 +9,7 @@
   in {
     gc = {
       automatic = true;
-      options = "--delete-older-than 3d";
+      options = lib.mkDefault "--delete-older-than 3d";
     };
     settings = rec {
       auto-optimise-store = true;

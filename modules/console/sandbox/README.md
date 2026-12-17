@@ -1,56 +1,56 @@
-# Sandboxen
+# Sandboxes
 
-Eine Sandbox ist ein Ordner unter `~/sandboxes/<name>`. Programme, die darin laufen, sehen **nur diesen Ordner** und **die Software aus seiner `.sandbox/config.nix`**. Dein Home, deine Dotfiles, andere Sandboxen, das `/etc` des Rechners, alle anderen `/nix/store`-Pfade und `nix` selbst sind dort nicht vorhanden.
+A sandbox is a folder under `~/sandboxes/<name>`. Programs running inside it see **only that folder** and **the software from its `.sandbox/config.nix`**. Your home, your dotfiles, other sandboxes, the host's `/etc`, all other `/nix/store` paths and `nix` itself are not there.
 
-Technisch ist das eine Isolation über [bubblewrap](https://github.com/containers/bubblewrap) (Linux-Namespaces), keine VM. Die Logik steckt zentral in `sandbox.nix`. Eine Änderung dort gilt nach `rebuild` für alle Sandboxen.
+Technically it is isolation via [bubblewrap](https://github.com/containers/bubblewrap) (Linux namespaces), not a VM. The logic lives centrally in `sandbox.nix`. A change there applies to every sandbox after `rebuild`.
 
-## Befehle
+## Commands
 
 ```bash
-sandbox new kunde-a              # ~/sandboxes/kunde-a anlegen
-sandbox list                     # alle Sandboxen anzeigen
-sandbox kunde-a                  # fish in der Sandbox öffnen, raus mit `exit`
-sandbox kunde-a -- aws s3 ls     # einzelnen Befehl in der Sandbox ausführen
-sandbox                          # Sandbox des aktuellen Ordners öffnen (nur unter ~/sandboxes/<name>/)
+sandbox new customer-a              # create ~/sandboxes/customer-a
+sandbox list                        # list all sandboxes
+sandbox customer-a                  # open fish in the sandbox, leave with `exit`
+sandbox customer-a -- aws s3 ls     # run a single command in the sandbox
+sandbox                             # open the sandbox of the current folder (only under ~/sandboxes/<name>/)
 ```
 
 ## Shell
 
-In jeder Sandbox läuft **fish mit deinem oh-my-posh-Theme** (`modules/console/oh-my-posh/theme/atomic.omp.json`). Vorne im Prompt steht zusätzlich ein Schloss mit dem Namen der Sandbox, zum Beispiel ` kunde-a`. Daran erkennst du, dass du drin bist. Auch der Hostname in der Sandbox ist der Name.
+Every sandbox runs **fish with your oh-my-posh theme** (`modules/console/oh-my-posh/theme/atomic.omp.json`). The prompt additionally starts with a lock and the sandbox name, e.g. ` customer-a`, so you can tell you are inside. The hostname inside the sandbox is its name, too.
 
-- Das Theme wird beim `rebuild` übernommen. Änderungen daran wirken in der Sandbox also erst nach `rebuild`, anders als draußen.
-- Deine übrige Fish-Konfiguration fehlt in der Sandbox, also Funktionen wie `ranger-cd`, Aliase und atuin.
-- Eigene Einstellungen pro Sandbox gehören nach `.sandbox-home/.config/fish/config.fish`. Nur den Prompt kannst du dort nicht ändern, weil er erst nach dieser Datei gesetzt wird.
-- Git-Infos im Prompt erscheinen nur, wenn `git` in `config.nix` eingetragen ist.
+- The theme is picked up on `rebuild`. Changes to it therefore only reach the sandbox after `rebuild`, unlike outside.
+- The rest of your fish configuration is missing in the sandbox: functions like `ranger-cd`, aliases and atuin.
+- Per-sandbox settings go into `.sandbox-home/.config/fish/config.fish`. Only the prompt cannot be changed there, because it is set after that file.
+- Git info in the prompt only shows up if `git` is listed in `config.nix`.
 
-## Aufbau
+## Layout
 
 ```
-~/sandboxes/kunde-a/
+~/sandboxes/customer-a/
 ├── .sandbox/
-│   ├── config.nix     ← Software + Netzwerk (in der Sandbox nur lesbar)
-│   └── result         ← gebaute Umgebung (schützt sie vor `cleanup`)
-├── .sandbox-home/     ← HOME in der Sandbox (Configs, Credentials)
-└── ...                ← deine Dateien, geklonte Repos usw.
+│   ├── config.nix     ← software + network (read-only inside the sandbox)
+│   └── result         ← built environment (protects it from `cleanup`)
+├── .sandbox-home/     ← HOME inside the sandbox (configs, credentials)
+└── ...                ← your files, cloned repos etc.
 ```
 
-| In der Sandbox | |
+| Inside the sandbox | |
 |---|---|
-| der Sandbox-Ordner | lesen und schreiben (außer `.sandbox/`: nur lesen) |
+| the sandbox folder | read and write (except `.sandbox/`: read-only) |
 | `HOME` | `.sandbox-home/` |
-| `/nix/store` | nur die Pakete aus `config.nix`, die Grundausstattung (siehe unten) und fish/oh-my-posh, jeweils mit Abhängigkeiten |
-| `/etc` | nur eine erzeugte `passwd`/`group` mit deinem Benutzer; bei Netzwerk zusätzlich `resolv.conf` und `hosts` des Rechners (nur lesbar) |
-| `/dev`, `/proc` | minimal: kein USB, kein YubiKey, keine GPU, kein Sound |
-| `/tmp` | leer und flüchtig |
-| `/run` | leer |
-| `/bin/sh`, `/usr/bin/env` | Symlinks auf bash bzw. env aus der Sandbox, damit Skripte mit `#!/bin/sh` oder `#!/usr/bin/env` laufen |
-| alles andere | nicht vorhanden |
+| `/nix/store` | only the packages from `config.nix`, the base tools (see below) and fish/oh-my-posh, each with dependencies |
+| `/etc` | only a generated `passwd`/`group` with your user; with network also the host's `resolv.conf` and `hosts` (read-only) |
+| `/dev`, `/proc` | minimal: no USB, no YubiKey, no GPU, no sound |
+| `/tmp` | empty and ephemeral |
+| `/run` | empty |
+| `/bin/sh`, `/usr/bin/env` | symlinks to the sandbox's bash and env, so scripts with `#!/bin/sh` or `#!/usr/bin/env` run |
+| everything else | not present |
 
-Ordner oberhalb der Sandbox, also `/home`, `/home/<user>` und `~/sandboxes`, gibt es nur als **leere Gerüste**. Sie sind nötig, damit die Sandbox in der Sandbox denselben Pfad hat wie draußen. Darin liegt jeweils nur der Unterordner, der zur Sandbox führt. Deine echten Dateien sind dort nicht.
+Folders above the sandbox, i.e. `/home`, `/home/<user>` and `~/sandboxes`, exist only as **empty scaffolding**. They are needed so the sandbox has the same path inside as outside. Each contains only the subfolder leading to the sandbox. Your real files are not there.
 
-## Software hinzufügen
+## Adding software
 
-`~/sandboxes/<name>/.sandbox/config.nix` **von außen** bearbeiten:
+Edit `~/sandboxes/<name>/.sandbox/config.nix` **from outside**:
 
 ```nix
 packages = with pkgs; [
@@ -60,17 +60,17 @@ packages = with pkgs; [
 ];
 ```
 
-Paketnamen findest du auf <https://search.nixos.org/packages>. Die Änderung greift beim nächsten `sandbox <name>`. Die Pakete kommen aus demselben nixpkgs wie das System, `update` + `rebuild` aktualisiert also auch die Sandboxen. Die Overlays des Systems gelten hier aber nicht, `pkgs.unstable.*` gibt es in `config.nix` also nicht.
+Package names are on <https://search.nixos.org/packages>. The change applies on the next `sandbox <name>`. The packages come from the same nixpkgs as the system, so `update` + `rebuild` also updates the sandboxes. The system's overlays do not apply here, though, so `pkgs.unstable.*` is not available in `config.nix`.
 
-In der Sandbox selbst lässt sich keine Software installieren, weil es dort kein `nix` gibt. Projektabhängigkeiten wie `pip install` (in einem `.venv`) oder `npm install` lassen sich installieren und landen im Sandbox-Ordner. Sie brauchen dafür aber Netzwerk. Pakete mit **vorkompilierten Binaries** laufen über nix-ld (siehe [Vorkompilierte Binaries](#vorkompilierte-binaries)).
+Software cannot be installed from inside the sandbox, because there is no `nix` there. Project dependencies such as `pip install` (into a `.venv`) or `npm install` do work and end up in the sandbox folder, but they need network. Packages with **prebuilt binaries** run via nix-ld (see [Prebuilt binaries](#prebuilt-binaries)).
 
-Immer dabei: fish, bash, coreutils, findutils, grep, sed, awk, diff, less, CA-Zertifikate.
+Always included: fish, bash, coreutils, findutils, grep, sed, awk, diff, less, CA certificates.
 
-## Vorkompilierte Binaries
+## Prebuilt binaries
 
-Viele `pip`-Wheels, npm-Pakete mit nativen Binaries (z. B. `@pnpm/exe`, das pnpm bei einem `packageManager`-Eintrag selbst lädt) und heruntergeladene Tools erwarten den Loader `/lib64/ld-linux-x86-64.so.2`. Den gibt es auf NixOS nicht. In jeder Sandbox liegt dort deshalb [nix-ld](https://github.com/nix-community/nix-ld), das solche Programme mit dem Loader und den Bibliotheken aus Nix startet. Immer dabei sind libstdc++, openssl und zlib.
+Many `pip` wheels, npm packages with native binaries (e.g. `@pnpm/exe`, which pnpm downloads itself for a `packageManager` entry) and downloaded tools expect the loader `/lib64/ld-linux-x86-64.so.2`. NixOS does not have it. Every sandbox therefore has [nix-ld](https://github.com/nix-community/nix-ld) there, which starts such programs with the loader and libraries from Nix. libstdc++, openssl and zlib are always included.
 
-Meldet ein Programm eine fehlende Bibliothek (`error while loading shared libraries: libfoo.so`), trägst du das passende Paket in `config.nix` ein:
+If a program reports a missing library (`error while loading shared libraries: libfoo.so`), add the matching package to `config.nix`:
 
 ```nix
 libraries = with pkgs; [
@@ -78,100 +78,100 @@ libraries = with pkgs; [
 ];
 ```
 
-Programme, die weitere feste Pfade wie `/usr/lib/…` erwarten, laufen trotzdem nicht. Dann hilft nur, das Tool selbst unter `packages` einzutragen.
+Programs that expect other fixed paths such as `/usr/lib/…` still will not run. The only fix then is to add the tool itself under `packages`.
 
-## Netzwerk
+## Network
 
 In `config.nix`:
 
-- **`allowNetwork = true;`** (Standard): dasselbe Netzwerk wie der Rechner, also Internet, LAN, VPN **und Dienste auf `localhost`** (Docker-Ports, lokale Datenbanken usw.). Programme könnten Daten aus der Sandbox hochladen.
-- **`allowNetwork = false;`**: kein Netzwerk. Nur `127.0.0.1` innerhalb der Sandbox selbst funktioniert.
+- **`allowNetwork = true;`** (default): the same network as the host, i.e. internet, LAN, VPN **and services on `localhost`** (Docker ports, local databases etc.). Programs could upload data from the sandbox.
+- **`allowNetwork = false;`**: no network. Only `127.0.0.1` within the sandbox itself works.
 
-Ein typischer Ablauf: mit `true` die Abhängigkeiten holen, dann auf `false` stellen.
+A typical flow: fetch the dependencies with `true`, then switch to `false`.
 
-## Beispiel: AWS CLI
+## Example: AWS CLI
 
-`awscli2` in `packages` eintragen. Die CLI nutzt `.sandbox-home/.aws/` der jeweiligen Sandbox, **nicht** dein normales `~/.aws`. Jede Sandbox hat also eigene Profile, und Kunde B sieht die Credentials von Kunde A nicht.
+Add `awscli2` to `packages`. The CLI uses the sandbox's own `.sandbox-home/.aws/`, **not** your normal `~/.aws`. So every sandbox has its own profiles, and customer B cannot see customer A's credentials.
 
 ```bash
-sandbox kunde-a
-aws configure                      # Access Keys, oder:
+sandbox customer-a
+aws configure                      # access keys, or:
 aws configure sso
-aws sso login --use-device-code    # in der Sandbox gibt es keinen Browser
+aws sso login --use-device-code    # there is no browser in the sandbox
 ```
 
-Bei `--use-device-code` zeigt die CLI einen Link und einen Code an. Den Link öffnest du außerhalb im normalen Browser.
+With `--use-device-code` the CLI shows a link and a code. Open the link outside in your normal browser.
 
-- **Niemals Zugangsdaten in `config.nix` schreiben.** Sie würden im Nix-Store landen, und den kann jeder Benutzer lesen. Dasselbe gilt für Dateipfade: Ein relativer Pfad wie `./datei` in `config.nix` kopiert diese Datei in den Store.
-- Wenn möglich, SSO oder kurzlebige Credentials statt dauerhafter Access Keys verwenden.
+- **Never put credentials in `config.nix`.** They would end up in the Nix store, which every user can read. The same goes for file paths: a relative path like `./file` in `config.nix` copies that file into the store.
+- Prefer SSO or short-lived credentials over long-lived access keys.
 
-## Git und fremde Repos
+## Git and third-party repos
 
-Git wird für die Sandbox nicht gebraucht. Zum Klonen in der Sandbox trägst du `git` ein, für SSH-Remotes auch `openssh`. Git-Config und SSH-Keys liegen dann in `.sandbox-home/`, dein normales `~/.ssh` ist nicht sichtbar.
+The sandbox does not need git. To clone inside the sandbox, add `git`, and `openssh` for SSH remotes. The git config and SSH keys then live in `.sandbox-home/`; your normal `~/.ssh` is not visible.
 
-## Projekt-Flakes
+## Project flakes
 
-In der Sandbox gibt es weder `nix` noch `direnv`, also kein `nix develop` und kein `use flake`. Stattdessen trägst du Repos mit eigenem `flake.nix` in `config.nix` ein, die Pfade relativ zum Sandbox-Ordner:
+The sandbox has neither `nix` nor `direnv`, so no `nix develop` and no `use flake`. Instead, list repos with their own `flake.nix` in `config.nix`, with paths relative to the sandbox folder:
 
 ```nix
 flakes = [
-  ".sandbox-home/dev/mein-projekt"
-  ".sandbox-home/dev/anderes-projekt"
+  ".sandbox-home/dev/my-project"
+  ".sandbox-home/dev/other-project"
 ];
 ```
 
-Bei jedem `sandbox <name>` werden die Pakete aus `devShells.<system>.default` dieser Flakes gebaut und kommen zur Software aus `packages` dazu, mit den Versionen aus dem `flake.lock` des Projekts. Nach einem `git pull` mit geänderter `flake.nix` reicht es also, die Sandbox neu zu starten.
+On every `sandbox <name>`, the packages from these flakes' `devShells.<system>.default` are built and added to the software from `packages`, with the versions from the project's `flake.lock`. After a `git pull` that changes `flake.nix`, restarting the sandbox is enough.
 
-- Übernommen werden nur die **Pakete**. `shellHook` und Umgebungsvariablen der devShell gelten nicht.
-- Nur `flake.nix` und `flake.lock` werden gelesen, kein Quellcode landet im Store. Flakes, die weitere Dateien aus dem Repo importieren (`./nix/shell.nix` o. ä.), funktionieren deshalb nicht. Ihre Pakete trägst du dann von Hand in `packages` ein.
-- Gibt es dasselbe Programm mehrfach (aus `packages` und einer Flake oder aus zwei Flakes), gewinnt `packages`, danach die Flakes in der angegebenen Reihenfolge. Brauchen zwei Projekte verschiedene Versionen, gib jedem eine eigene Sandbox.
-- Die `flake.nix` ist in der Sandbox beschreibbar, wird aber draußen ausgewertet. Deshalb läuft das im **pure mode**: Die Auswertung kann keine Dateien außerhalb der Flake lesen und keine Befehle ausführen, Builds laufen in Nix' eigener Build-Sandbox, und `nixConfig` aus der Flake wird ignoriert. Pfade, die aus dem Sandbox-Ordner herausführen (auch über Symlinks), lehnt `sandbox` ab. Gegen Lücken in Nix selbst schützt das nicht.
+- Only the **packages** are taken over. The dev shell's `shellHook` and environment variables do not apply.
+- Only `flake.nix` and `flake.lock` are read; no source code ends up in the store. Flakes that import other files from the repo (`./nix/shell.nix` or similar) therefore do not work. Add their packages to `packages` by hand instead.
+- If the same program exists more than once, `packages` wins, then the built-in base tools, then the flakes in the order given. If two projects need different versions, give each its own sandbox.
+- `flake.nix` is writable inside the sandbox but evaluated outside. That is why it runs in **pure mode**: evaluation cannot read files outside the flake or run commands, builds run in Nix's own build sandbox, and the flake's `nixConfig` is ignored. `sandbox` rejects paths that lead out of the sandbox folder (including via symlinks). This does not protect against bugs in Nix itself.
 
-Führe fremde Flakes **nicht außerhalb** der Sandbox aus, also kein `nix develop` oder `nix run` im geklonten Ordner. Dasselbe gilt für alle anderen Dateien in der Sandbox, die Programme draußen ausführen könnten, siehe [Sicherheit](#sicherheit-sandbox-ordner-von-außen).
+**Do not** run third-party flakes **outside** the sandbox, i.e. no `nix develop` or `nix run` in the cloned folder. The same goes for every other file in the sandbox that programs outside could execute, see [Security](#security-sandbox-folders-from-outside).
 
-## Sicherheit: Sandbox-Ordner von außen
+## Security: sandbox folders from outside
 
-Der Sandbox-Ordner ist **innerhalb** der Sandbox beschreibbar. Alles darin kann also von Code aus der Sandbox stammen oder verändert worden sein. Wird so eine Datei **draußen** von einem Programm gelesen, das sie als Anweisung versteht, läuft der Code ohne Sandbox und mit vollem Zugriff auf deinen Rechner.
+The sandbox folder is writable **inside** the sandbox. Anything in it may therefore come from, or have been modified by, code in the sandbox. If such a file is read **outside** by a program that treats it as instructions, that code runs without the sandbox and with full access to your machine.
 
-Beispiele:
+Examples:
 
-- **Git:** Eine `.git/config` mit `core.fsmonitor = "<befehl>"` führt den Befehl bei jedem `git status` aus. Das gilt für den Sandbox-Ordner und für jedes geklonte Repo darin.
-- **Editoren:** `.vscode/` und `.zed/` (Tasks, Terminal-Profile, Pfade zu Tools), Git-Integration, Language Server, die ein `.venv/bin/python` oder `node_modules/.bin/…` aus dem Projekt starten.
-- **direnv:** `.envrc` nach `direnv allow`.
+- **Git:** a `.git/config` with `core.fsmonitor = "<command>"` runs the command on every `git status`. This applies to the sandbox folder and every repo cloned into it.
+- **Editors:** `.vscode/` and `.zed/` (tasks, terminal profiles, tool paths), git integration, language servers that start a `.venv/bin/python` or `node_modules/.bin/…` from the project.
+- **direnv:** `.envrc` after `direnv allow`.
 
-Deshalb gilt: **`~/sandboxes/*` ist draußen nicht vertrauenswürdig.**
+Hence: **`~/sandboxes/*` is untrusted outside.**
 
-- Git-Befehle für Sandbox-Repos **nur in der Sandbox** ausführen.
-- Der Fish-Prompt draußen ruft unter `~/sandboxes` weder Git noch Sprach-Tools (node, python, rust, .NET usw.) auf. Dafür sorgt `exclude_folders` in den entsprechenden Segmenten von `modules/console/oh-my-posh/theme/atomic.omp.json`. Der Prompt in der Sandbox selbst zeigt alles weiterhin an.
-- **Das gilt nur für Pfade, die wirklich mit `~/sandboxes/` beginnen.** oh-my-posh löst keine Symlinks auf. Lege also **keine Symlinks** auf Sandbox-Ordner an, zum Beispiel `~/projekte/kunde-a -> ~/sandboxes/kunde-a`. Ein `cd` über so einen Link würde Git wieder draußen ausführen. Code aus der Sandbox kann solche Links nicht selbst anlegen.
-- Kein `direnv allow`, `nix develop` oder `nix run` in Sandbox-Ordnern. Für Projekt-Flakes gibt es `flakes` in `config.nix` (siehe [Projekt-Flakes](#projekt-flakes)).
+- Run git commands for sandbox repos **only inside the sandbox**.
+- The fish prompt outside runs neither git nor language tools (node, python, rust, .NET etc.) under `~/sandboxes`. `exclude_folders` in the relevant segments of `modules/console/oh-my-posh/theme/atomic.omp.json` takes care of that. The prompt inside the sandbox still shows everything.
+- **This only covers paths that really start with `~/sandboxes/`.** oh-my-posh does not resolve symlinks. So do **not create symlinks** to sandbox folders, e.g. `~/projects/customer-a -> ~/sandboxes/customer-a`. A `cd` through such a link would run git outside again. Code in the sandbox cannot create such links itself.
+- No `direnv allow`, `nix develop` or `nix run` in sandbox folders. For project flakes there is `flakes` in `config.nix` (see [Project flakes](#project-flakes)).
 
-## Editoren (Zed, VS Code)
+## Editors (Zed, VS Code)
 
-Der Editor läuft **außerhalb** der Sandbox, mit allen Risiken aus dem Abschnitt oben. Integriertes Terminal, Git-Integration, Language Server, Extensions und Tasks laufen ohne Isolation.
+The editor runs **outside** the sandbox, with all the risks from the section above. The integrated terminal, git integration, language servers, extensions and tasks run without isolation.
 
-Wenn du einen Sandbox-Ordner im Editor öffnest:
+When you open a sandbox folder in an editor:
 
-- **VS Code:** Den Ordner im **eingeschränkten Modus** öffnen, also bei "Do you trust the authors?" auf *No* klicken. Dann laufen keine Tasks, keine Workspace-Einstellungen aus `.vscode/` und keine Extensions, die Code ausführen.
-- **Zed:** Zed fragt nicht nach Vertrauen. Liegen im Ordner `.zed/`-Einstellungen, die du nicht selbst geschrieben hast, solltest du ihn nicht in Zed öffnen.
-- **Keine Interpreter oder Tools aus dem Projekt** im Editor auswählen, zum Beispiel `.venv/bin/python`. Die Datei kann aus der Sandbox heraus ausgetauscht worden sein.
-- **Terminal:** Im Editor-Terminal `sandbox` eingeben, das öffnet die Sandbox des Ordners. Lege dafür keine Terminal-Einstellungen in `.vscode/` oder `.zed/` im Sandbox-Ordner an, denn Code aus der Sandbox könnte sie umschreiben.
+- **VS Code:** open the folder in **Restricted Mode**, i.e. click *No* at "Do you trust the authors?". Then no tasks, no workspace settings from `.vscode/` and no extensions that execute code will run.
+- **Zed:** Zed does not ask about trust. If the folder contains `.zed/` settings you did not write yourself, do not open it in Zed.
+- **Do not select interpreters or tools from the project** in the editor, e.g. `.venv/bin/python`. The file may have been swapped from inside the sandbox.
+- **Terminal:** type `sandbox` in the editor terminal; that opens the folder's sandbox. Do not put terminal settings in `.vscode/` or `.zed/` inside the sandbox folder for this, because code in the sandbox could rewrite them.
 
-`sandbox` ohne Argument klappt nur, wenn der Ordner unter `~/sandboxes/<name>/` liegt, sonst zeigt der Befehl nur die Hilfe an.
+`sandbox` without arguments only works if the folder is under `~/sandboxes/<name>/`; otherwise the command just prints the help.
 
-## Grenzen
+## Limits
 
-- Grafische Programme laufen in der Sandbox nicht, weil kein Wayland/X11 freigegeben ist.
-- **Vorkompilierte Binaries** laufen nur, wenn ihnen Loader und Bibliotheken reichen (siehe [oben](#vorkompilierte-binaries)). Feste FHS-Pfade wie `/usr/lib/…` gibt es nicht.
-- **Keine Hardware:** kein USB, keine GPU, kein Sound. Damit geht auch **kein YubiKey**, also kein SSH und keine Git-Signatur mit dem Key aus der Sandbox.
-- **Kein SSH-Agent** vom Rechner. SSH-Keys für die Sandbox liegen in `.sandbox-home/.ssh/`.
-- Bei `allowNetwork = true` gibt es keine Netzwerk-Isolation (kein Filtern nach Domains, `localhost` ist erreichbar).
-- Namespaces sind keine VM. Gegen Lücken im Kernel schützt die Sandbox nicht.
-- **Keine verschachtelten Namespaces:** Programme in der Sandbox können keine eigenen User-Namespaces anlegen (`--disable-userns`), das verkleinert die Angriffsfläche des Kernels. Tools, die selbst eine Sandbox aufbauen wollen (z. B. `bwrap`, `podman`, Chromium/Electron), laufen darin deshalb nicht.
+- Graphical programs do not run in the sandbox, because no Wayland/X11 is shared.
+- **Prebuilt binaries** only run if the loader and libraries are enough for them (see [above](#prebuilt-binaries)). Fixed FHS paths such as `/usr/lib/…` do not exist.
+- **No hardware:** no USB, no GPU, no sound. That also means **no YubiKey**, so no SSH and no git signing with the key from inside the sandbox.
+- **No SSH agent** from the host. SSH keys for the sandbox live in `.sandbox-home/.ssh/`.
+- With `allowNetwork = true` there is no network isolation (no filtering by domain, `localhost` is reachable).
+- Namespaces are not a VM. The sandbox does not protect against kernel bugs.
+- **No nested namespaces:** programs in the sandbox cannot create their own user namespaces (`--disable-userns`), which shrinks the kernel attack surface. Tools that want to build a sandbox themselves (e.g. `bwrap`, `podman`, Chromium/Electron) therefore do not run inside.
 
-## Warum so gebaut
+## Why it is built this way
 
-- **`config.nix` statt eigenem Flake pro Sandbox:** Ein Flake im Sandbox-Ordner würde bei `nix run` den ganzen Ordner in den Store kopieren, inklusive `.sandbox-home/`-Credentials. Der Store ist für alle Benutzer lesbar. `sandbox` importiert nur die eine Datei `config.nix`.
-- **Projekt-Flakes draußen auswerten statt `nix` in der Sandbox:** `nix` in der Sandbox bräuchte den Socket des Nix-Daemons. Weil dein Benutzer in `trusted-users` steht, könnte Code aus der Sandbox darüber z. B. `--option sandbox false` setzen und Builds ohne Isolation starten. Außerdem wären neu gebaute Store-Pfade in der Sandbox gar nicht sichtbar.
-- **`.sandbox/` schreibgeschützt:** Sonst könnte Code in der Sandbox seine eigene Konfiguration umschreiben, zum Beispiel Netzwerk an, und beim nächsten Start mehr Rechte bekommen. Das schützt nur die Sandbox-Konfiguration. Andere Dateien im Ordner, die Programme draußen lesen, bleiben ein Risiko (siehe [Sicherheit](#sicherheit-sandbox-ordner-von-außen)).
-- **`.sandbox/result`:** Das ist eine GC-Root, damit `cleanup` die Umgebung nicht löscht und der nächste Start nicht neu bauen muss.
+- **`config.nix` instead of a flake per sandbox:** a flake in the sandbox folder would copy the whole folder into the store on `nix run`, including the `.sandbox-home/` credentials. The store is readable by all users. `sandbox` imports only the single file `config.nix`.
+- **Evaluating project flakes outside instead of `nix` in the sandbox:** `nix` in the sandbox would need the Nix daemon's socket. Because your user is in `trusted-users`, code in the sandbox could use it to set e.g. `--option sandbox false` and start builds without isolation. Newly built store paths would not even be visible inside the sandbox.
+- **`.sandbox/` read-only:** otherwise code in the sandbox could rewrite its own configuration, e.g. turn network on, and gain more rights on the next start. This only protects the sandbox configuration. Other files in the folder that programs outside read remain a risk (see [Security](#security-sandbox-folders-from-outside)).
+- **`.sandbox/result`:** this is a GC root, so `cleanup` does not delete the environment and the next start does not have to rebuild.

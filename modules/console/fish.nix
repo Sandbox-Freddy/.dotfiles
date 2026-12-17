@@ -25,7 +25,6 @@
       programs.fish = {
         enable = true;
         interactiveShellInit = ''
-          # Disable greeting
           set fish_greeting
           bind shift-right 'ranger-cd; commandline -f repaint'
         '';

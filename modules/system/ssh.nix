@@ -9,7 +9,7 @@ in {
   options.modules.system.ssh = {
     enable = lib.mkEnableOption "ssh";
     settings = lib.mkOption {
-      type = lib.types.attrs;
+      type = with lib.types; attrsOf (attrsOf (oneOf [str bool int]));
       default = {};
       description = "SSH client config blocks (programs.ssh.settings), keyed by host pattern";
     };

@@ -51,12 +51,13 @@
       losslesscut-bin
       pinta
       thunderbird
-      unstable.space-cadet-pinball
+      space-cadet-pinball
     ];
   };
 
   # uaccess has to be tagged before systemd's 73-seat-late.rules consumes it,
-  # and services.udev.extraRules writes 99-local.rules — hence the own package.
+  # and services.udev.extraRules writes 99-local.rules — hence a dedicated
+  # udev rules package.
   services.udev.packages = [
     (pkgs.writeTextFile {
       name = "thrustmaster-udev-rules";
@@ -66,14 +67,6 @@
       '';
     })
   ];
-
-  # Kept disabled on purpose. Re-enabling needs the group line too: the
-  # virtualbox module creates vboxusers but does not put anyone in it.
-  # virtualisation.virtualbox.host.enable = true;
-  # virtualisation.virtualbox.host.enableExtensionPack = true;
-  # virtualisation.libvirtd.enable = false;
-  # boot.blacklistedKernelModules = ["kvm-intel" "kvm-amd" "xpad"];
-  # users.users.${hostVariables.username}.extraGroups = ["vboxusers"];
 
   # The release this machine was installed with. Never bump it on upgrades.
   system.stateVersion = "26.05";

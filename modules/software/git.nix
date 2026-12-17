@@ -25,7 +25,7 @@ in {
       description = "Enable Git LFS";
     };
     includes = lib.mkOption {
-      type = lib.types.listOf lib.types.attrs;
+      type = lib.types.listOf (lib.types.attrsOf lib.types.str);
       default = [];
       description = "Git includes";
     };

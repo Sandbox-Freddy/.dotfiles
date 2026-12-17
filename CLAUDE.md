@@ -14,7 +14,7 @@ Aliases live in `modules/console/aliases.nix` (available in the interactive shel
 |---------|--------|
 | `rebuild` | `sudo nixos-rebuild switch --flake ~/.dotfiles#<host> --impure` |
 | `switchnix` | Same via `nh os switch -H <host> ~/.dotfiles --impure` |
-| `update` | `nix flake update` |
+| `update` | `nix flake update --flake ~/.dotfiles` |
 | `cleanup` | `sudo nix-collect-garbage --delete-older-than 3d` |
 | `nixfmt` | `alejandra ./` — run before committing |
 
@@ -74,7 +74,7 @@ User-scoped config goes through Home Manager inside a module's `config` block as
 
 ## Notes
 
-- **Out-of-store config.** `modules/system/symlink.nix` (ungated) provides two `_module.args` every module can take: `mkOutOfStorePath ./x` returns the path of `./x` inside `~/.dotfiles` as a plain string, and `mkSymlink ./x` wraps that in a `home.file` / `xdg.configFile` entry. Both make a file read from the working tree instead of a store snapshot, so edits apply without a rebuild — used by `modules/console/fish.nix` for the oh-my-posh theme. Only worth it for config you iterate on: the link dangles at runtime if the checkout moves, rather than failing the build. Adapted from [modulix](https://github.com/anders130/modulix) (MIT).
+- **Out-of-store config.** `modules/system/symlink.nix` (ungated) provides a `_module.args` helper every module can take: `mkOutOfStorePath ./x` returns the path of `./x` inside `~/.dotfiles` as a plain string. Pointing a config at it makes the file read from the working tree instead of a store snapshot, so edits apply without a rebuild — used by `modules/console/fish.nix` for the oh-my-posh theme. Only worth it for config you iterate on: the link dangles at runtime if the checkout moves, rather than failing the build. Adapted from [modulix](https://github.com/anders130/modulix) (MIT).
 - `nix-settings.json` is the single source of truth for `experimental-features`, `substituters`, and `trusted-public-keys`. `modules/system/flakes.nix` reads it into `nix.settings` for every built host, and `.github/actions/setup-nix-cachix` reads the same file (via `jq`) to configure the CI runner's Nix install — update it once, both sides pick it up.
 - `nix-prefetch.sh` puts the DisplayLink driver archive into the store (the package is `requireFile`-based); re-run it when the upstream URL changes. Used by `modules/hardware/displaylink.nix`, and run by CI (via `setup-nix-cachix`) before each build.
 - `templates/` holds a starter dev-environment flake (`flake.nix` + `.envrc` with `use flake`) for scaffolding per-project `direnv` shells. It has two consumers, so keep it to exactly the files a new project should get: the `templates.default` flake output (`nix flake init -t ~/.dotfiles`, which copies the directory verbatim), and `modules/gui/gnome.nix`, which offers the same two files in Nautilus' "New Document" menu.

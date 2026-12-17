@@ -1,7 +1,6 @@
 {
   hostVariables,
   pkgs,
-  lib,
   ...
 }: {
   imports = [
@@ -18,8 +17,8 @@
   };
 
   nix.gc = {
-    options = lib.mkForce "--delete-older-than 7d";
-    persistent = lib.mkForce false;
+    options = "--delete-older-than 7d";
+    persistent = false;
   };
 
   modules.gui.gnome = {

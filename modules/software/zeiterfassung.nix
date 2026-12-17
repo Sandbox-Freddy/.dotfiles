@@ -7,7 +7,7 @@
   cfg = config.modules.software.zeiterfassung;
   flakeRef = "git+ssh://github-work/liko-zeit/zeit-app-electron";
 in {
-  options.modules.software.zeiterfassung.enable = lib.mkEnableOption "zeiterfassung (SAP-Zeiterfassung Electron app, private repo)";
+  options.modules.software.zeiterfassung.enable = lib.mkEnableOption "zeiterfassung (SAP time-tracking Electron app, private repo)";
 
   config = lib.mkIf cfg.enable {
     # The flakeRef resolves through the `github-work` ssh alias, which the host
