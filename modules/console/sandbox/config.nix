@@ -12,6 +12,12 @@
     # libxml2
   ];
 
+  # Projekt-Flakes, deren devShell-Pakete dazukommen (Pfade relativ zum
+  # Sandbox-Ordner). Nur flake.nix und flake.lock werden gelesen.
+  flakes = [
+    # ".sandbox-home/dev/mein-projekt"
+  ];
+
   # true  = gleiches Netzwerk wie der Rechner (Internet, LAN, localhost).
   # false = kein Netzwerk.
   allowNetwork = true;

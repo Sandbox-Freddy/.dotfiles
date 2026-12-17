@@ -37,6 +37,29 @@
   # The shell layer every sandbox gets, mounted next to its own packages.
   shellClosure = pkgs.closureInfo {rootPaths = [pkgs.fish fishInit];};
 
+  # `--apply` function for a project flake's dev shell: lists what to build for
+  # its packages (`packages` of mkShell ends up in nativeBuildInputs) as
+  # `<drv>^<outputs>` installables, one per line. Only packages, no shellHook
+  # or environment variables.
+  devShellPackages = pkgs.writeText "dev-shell-packages.nix" ''
+    shell: let
+      inherit (builtins) concatMap concatStringsSep elem filter isAttrs unsafeDiscardStringContext;
+      deps = concatMap (n: shell.''${n} or []) [
+        "nativeBuildInputs"
+        "buildInputs"
+        "propagatedNativeBuildInputs"
+        "propagatedBuildInputs"
+      ];
+      drvs = filter (d: isAttrs d && (d.type or "") == "derivation") deps;
+      outputs = d:
+        if d.outputSpecified or false
+        then [d.outputName]
+        else filter (o: elem o (d.outputs or ["out"])) (d.meta.outputsToInstall or [d.outputName or "out"]);
+      installable = d: unsafeDiscardStringContext "''${d.drvPath}^''${concatStringsSep "," (outputs d)}";
+    in
+      concatStringsSep "" (map (d: installable d + "\n") drvs)
+  '';
+
   sandbox = pkgs.writeShellApplication {
     name = "sandbox";
     runtimeInputs = [pkgs.bubblewrap pkgs.coreutils];
@@ -86,6 +109,47 @@
         done
       }
 
+      # Builds the dev-shell packages of the project flakes listed in config.nix
+      # (one path per line on stdin, relative to the sandbox folder $1) and
+      # writes their store paths to $2/paths. The flake files are writable from
+      # inside the sandbox, so: only flake.nix and flake.lock are copied (no
+      # project source ends up in the store), and they are evaluated in pure
+      # mode, which cannot read files outside the flake or run commands.
+      add_flakes() {
+        local root tmp=$2 rel src i=0
+        root=$(realpath -e -- "$1")
+        : >"$tmp/installables"
+        while IFS= read -r rel; do
+          case "/$rel/" in
+            //* | */../* | */./*) die "Flake-Pfad '$rel': relativ zum Sandbox-Ordner angeben, ohne . und .." ;;
+          esac
+          src=$(realpath -e -- "$root/$rel") || die "Flake '$rel' gibt es nicht"
+          case "$src/" in
+            "$root"/*) ;;
+            *) die "Flake '$rel' liegt außerhalb der Sandbox" ;;
+          esac
+          if [ ! -f "$src/flake.nix" ] || [ -L "$src/flake.nix" ]; then
+            die "Flake '$rel': keine flake.nix"
+          fi
+          i=$((i + 1))
+          mkdir "$tmp/$i"
+          cp -P -- "$src/flake.nix" "$tmp/$i/"
+          if [ -f "$src/flake.lock" ] && [ ! -L "$src/flake.lock" ]; then
+            cp -P -- "$src/flake.lock" "$tmp/$i/"
+          fi
+          echo "Flake $rel" >&2
+          nix eval --raw --no-write-lock-file --option accept-flake-config false \
+            "path:$tmp/$i#devShells.${pkgs.stdenv.hostPlatform.system}.default" \
+            --apply "$(cat ${devShellPackages})" >>"$tmp/installables" ||
+            die "Flake '$rel' ließ sich nicht auswerten (braucht sie Dateien außer flake.nix/flake.lock?)"
+        done
+        local installables
+        mapfile -t installables <"$tmp/installables"
+        [ ''${#installables[@]} -gt 0 ] || return 0
+        nix build --no-link --print-out-paths --option accept-flake-config false \
+          "''${installables[@]}" >"$tmp/paths"
+      }
+
       enter() {
         local name=$1
         shift
@@ -94,14 +158,33 @@
         [ -f "$dir/.sandbox/config.nix" ] ||
           die "Sandbox '$name' gibt es nicht (anlegen mit: sandbox new $name)"
 
+        local envArgs=(
+          --file ${./env.nix}
+          --argstr nixpkgs ${pkgs.path}
+          --argstr system ${pkgs.stdenv.hostPlatform.system}
+          --argstr configFile "$dir/.sandbox/config.nix"
+        )
+
+        local tmp
+        tmp=$(mktemp -d)
+        # shellcheck disable=SC2064 # expand $tmp now
+        trap "rm -rf '$tmp'" EXIT
+        : >"$tmp/paths"
+        local flakes
+        flakes=$(nix eval --impure --raw "''${envArgs[@]}" flakes \
+          --apply 'builtins.concatStringsSep "\n"')
+        if [ -n "$flakes" ]; then
+          add_flakes "$dir" "$tmp" <<<"$flakes"
+        fi
+
         # The out-link is a GC root, so `cleanup` does not delete the environment.
         local built
         built=$(nix build --impure --no-warn-dirty --print-out-paths \
           --out-link "$dir/.sandbox/result" \
-          --file ${./env.nix} \
-          --argstr nixpkgs ${pkgs.path} \
-          --argstr system ${pkgs.stdenv.hostPlatform.system} \
-          --argstr configFile "$dir/.sandbox/config.nix")
+          "''${envArgs[@]}" \
+          --argstr flakePaths "$tmp/paths")
+        rm -rf "$tmp"
+        trap - EXIT
         # Resolve outside: $built itself is not mounted inside, only the env closure.
         local env nix_ld ld ld_libs
         env=$(readlink -f "$built/env")
@@ -118,6 +201,11 @@
 
         local args=(
           --unshare-all
+          # No nested user namespaces inside: they are rarely needed there and
+          # are the main door to kernel bugs reachable without privileges.
+          # (--disable-userns needs --unshare-user, which --unshare-all only tries.)
+          --unshare-user
+          --disable-userns
           --die-with-parent
           --hostname "$name"
           --dev /dev
@@ -200,4 +288,10 @@
   };
 in {
   environment.systemPackages = [sandbox];
+
+  # The jail shares the caller's terminal (no --new-session, which would break
+  # job control in the shell). With legacy TIOCSTI, code inside could push
+  # keystrokes into that terminal and have them run outside after exit.
+  # Already the kernel default; pinned here so it cannot silently return.
+  boot.kernel.sysctl."dev.tty.legacy_tiocsti" = 0;
 }

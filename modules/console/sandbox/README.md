@@ -109,7 +109,23 @@ Bei `--use-device-code` zeigt die CLI einen Link und einen Code an. Den Link öf
 
 Git wird für die Sandbox nicht gebraucht. Zum Klonen in der Sandbox trägst du `git` ein, für SSH-Remotes auch `openssh`. Git-Config und SSH-Keys liegen dann in `.sandbox-home/`, dein normales `~/.ssh` ist nicht sichtbar.
 
-**Geklonte Repos mit eigenem `flake.nix`** lassen sich in der Sandbox nicht benutzen, weil es dort kein `nix` gibt. Schau in deren `flake.nix` nach, welche Pakete sie brauchen (meist unter `devShells`), und trag sie in `config.nix` ein.
+## Projekt-Flakes
+
+In der Sandbox gibt es weder `nix` noch `direnv`, also kein `nix develop` und kein `use flake`. Stattdessen trägst du Repos mit eigenem `flake.nix` in `config.nix` ein, die Pfade relativ zum Sandbox-Ordner:
+
+```nix
+flakes = [
+  ".sandbox-home/dev/mein-projekt"
+  ".sandbox-home/dev/anderes-projekt"
+];
+```
+
+Bei jedem `sandbox <name>` werden die Pakete aus `devShells.<system>.default` dieser Flakes gebaut und kommen zur Software aus `packages` dazu, mit den Versionen aus dem `flake.lock` des Projekts. Nach einem `git pull` mit geänderter `flake.nix` reicht es also, die Sandbox neu zu starten.
+
+- Übernommen werden nur die **Pakete**. `shellHook` und Umgebungsvariablen der devShell gelten nicht.
+- Nur `flake.nix` und `flake.lock` werden gelesen, kein Quellcode landet im Store. Flakes, die weitere Dateien aus dem Repo importieren (`./nix/shell.nix` o. ä.), funktionieren deshalb nicht. Ihre Pakete trägst du dann von Hand in `packages` ein.
+- Gibt es dasselbe Programm mehrfach (aus `packages` und einer Flake oder aus zwei Flakes), gewinnt `packages`, danach die Flakes in der angegebenen Reihenfolge. Brauchen zwei Projekte verschiedene Versionen, gib jedem eine eigene Sandbox.
+- Die `flake.nix` ist in der Sandbox beschreibbar, wird aber draußen ausgewertet. Deshalb läuft das im **pure mode**: Die Auswertung kann keine Dateien außerhalb der Flake lesen und keine Befehle ausführen, Builds laufen in Nix' eigener Build-Sandbox, und `nixConfig` aus der Flake wird ignoriert. Pfade, die aus dem Sandbox-Ordner herausführen (auch über Symlinks), lehnt `sandbox` ab. Gegen Lücken in Nix selbst schützt das nicht.
 
 Führe fremde Flakes **nicht außerhalb** der Sandbox aus, also kein `nix develop` oder `nix run` im geklonten Ordner. Dasselbe gilt für alle anderen Dateien in der Sandbox, die Programme draußen ausführen könnten, siehe [Sicherheit](#sicherheit-sandbox-ordner-von-außen).
 
@@ -128,7 +144,7 @@ Deshalb gilt: **`~/sandboxes/*` ist draußen nicht vertrauenswürdig.**
 - Git-Befehle für Sandbox-Repos **nur in der Sandbox** ausführen.
 - Der Fish-Prompt draußen ruft unter `~/sandboxes` weder Git noch Sprach-Tools (node, python, rust, .NET usw.) auf. Dafür sorgt `exclude_folders` in den entsprechenden Segmenten von `modules/console/oh-my-posh/theme/atomic.omp.json`. Der Prompt in der Sandbox selbst zeigt alles weiterhin an.
 - **Das gilt nur für Pfade, die wirklich mit `~/sandboxes/` beginnen.** oh-my-posh löst keine Symlinks auf. Lege also **keine Symlinks** auf Sandbox-Ordner an, zum Beispiel `~/projekte/kunde-a -> ~/sandboxes/kunde-a`. Ein `cd` über so einen Link würde Git wieder draußen ausführen. Code aus der Sandbox kann solche Links nicht selbst anlegen.
-- Kein `direnv allow`, `nix develop` oder `nix run` in Sandbox-Ordnern.
+- Kein `direnv allow`, `nix develop` oder `nix run` in Sandbox-Ordnern. Für Projekt-Flakes gibt es `flakes` in `config.nix` (siehe [Projekt-Flakes](#projekt-flakes)).
 
 ## Editoren (Zed, VS Code)
 
@@ -151,9 +167,11 @@ Wenn du einen Sandbox-Ordner im Editor öffnest:
 - **Kein SSH-Agent** vom Rechner. SSH-Keys für die Sandbox liegen in `.sandbox-home/.ssh/`.
 - Bei `allowNetwork = true` gibt es keine Netzwerk-Isolation (kein Filtern nach Domains, `localhost` ist erreichbar).
 - Namespaces sind keine VM. Gegen Lücken im Kernel schützt die Sandbox nicht.
+- **Keine verschachtelten Namespaces:** Programme in der Sandbox können keine eigenen User-Namespaces anlegen (`--disable-userns`), das verkleinert die Angriffsfläche des Kernels. Tools, die selbst eine Sandbox aufbauen wollen (z. B. `bwrap`, `podman`, Chromium/Electron), laufen darin deshalb nicht.
 
 ## Warum so gebaut
 
 - **`config.nix` statt eigenem Flake pro Sandbox:** Ein Flake im Sandbox-Ordner würde bei `nix run` den ganzen Ordner in den Store kopieren, inklusive `.sandbox-home/`-Credentials. Der Store ist für alle Benutzer lesbar. `sandbox` importiert nur die eine Datei `config.nix`.
+- **Projekt-Flakes draußen auswerten statt `nix` in der Sandbox:** `nix` in der Sandbox bräuchte den Socket des Nix-Daemons. Weil dein Benutzer in `trusted-users` steht, könnte Code aus der Sandbox darüber z. B. `--option sandbox false` setzen und Builds ohne Isolation starten. Außerdem wären neu gebaute Store-Pfade in der Sandbox gar nicht sichtbar.
 - **`.sandbox/` schreibgeschützt:** Sonst könnte Code in der Sandbox seine eigene Konfiguration umschreiben, zum Beispiel Netzwerk an, und beim nächsten Start mehr Rechte bekommen. Das schützt nur die Sandbox-Konfiguration. Andere Dateien im Ordner, die Programme draußen lesen, bleiben ein Risiko (siehe [Sicherheit](#sicherheit-sandbox-ordner-von-außen)).
 - **`.sandbox/result`:** Das ist eine GC-Root, damit `cleanup` die Umgebung nicht löscht und der nächste Start nicht neu bauen muss.
