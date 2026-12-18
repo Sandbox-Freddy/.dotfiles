@@ -11,9 +11,13 @@ runs:
   steps:
     - name: Build ${{ inputs.host }}
       shell: bash
+      # Via env, not interpolated into the script; nix-fast-build from the
+      # flake's locked nixpkgs, not whatever the registry resolves to.
+      env:
+        HOST: ${{ inputs.host }}
       run: |
-        nix run nixpkgs#nix-fast-build -- \
-        --flake '.#nixosConfigurations."${{ inputs.host }}".config.system.build.toplevel' \
+        nix run --inputs-from . nixpkgs#nix-fast-build -- \
+        --flake ".#nixosConfigurations.\"$HOST\".config.system.build.toplevel" \
         --skip-cached \
         --no-nom \
         --cachix-cache sandbox-freddy-dotfiles

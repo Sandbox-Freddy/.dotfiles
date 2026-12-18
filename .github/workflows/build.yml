@@ -5,13 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+# The cache is written with CACHIX_AUTH_TOKEN; GITHUB_TOKEN only needs to read.
+permissions:
+  contents: read
+
 jobs:
   format:
     name: Check formatting
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       # The flake's own alejandra, so CI formats with the same version the
       # hosts ship. `nixpkgs#` would be whatever the registry resolves to.
       - name: alejandra --check
@@ -21,7 +25,7 @@ jobs:
     name: Sandbox VM test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       # Before installing Nix, so install-nix-action sees /dev/kvm and enables
       # the `kvm` system feature NixOS VM tests need.
@@ -47,7 +51,7 @@ jobs:
       matrix:
         host: [work, freddy-laptop, freddy-pc, thinclient]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: "Setup Nix & Cachix"
         uses: ./.github/actions/setup-nix-cachix
