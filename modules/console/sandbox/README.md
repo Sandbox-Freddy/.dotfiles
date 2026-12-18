@@ -78,6 +78,22 @@ Open a sandbox as a **remote project**: command palette `projects: open remote` 
 
 Closing Zed ends that sandbox instance; changes to `config.nix` apply on the next connection.
 
+## Containers
+
+A sandbox can get its own container engine: list it in the host's configuration and `rebuild`:
+
+```nix
+modules.console.sandbox.containers = ["customer-a"];   # hosts/<host>/configuration.nix
+```
+
+Inside, `/run/docker.sock` then is a rootless Podman with the Docker API, so `docker build`, `docker run` and `docker compose` work with `docker-client` (and `docker-compose`) from `config.nix`. Builds and containers run outside the jail, but:
+
+- as the user `sandbox-customer-a`, not as you, with images under `/var/lib/sandbox-containers/customer-a/`;
+- seeing only this sandbox folder of `/home` (`-v ~/:/x` shows just the way down to it) and its `.sandbox/` read-only;
+- with one engine per sandbox, so customers never share images or containers.
+
+On first start `sandbox` grants that user read/write ACLs on the folder (not on `.sandbox/`), so bind mounts work and files either side creates stay usable by the other. Files a container creates as a non-root user inside it are owned by a subordinate id and may need `chmod` from a container. Published ports appear on the host and are reachable from sandboxes with network. `DOCKER_BUILDKIT=0` is set because Podman has no BuildKit. Clean up with `docker system prune` inside; `cleanup` does not touch images.
+
 ## Security: sandbox folders from outside
 
 Everything in a sandbox folder may have been written by code inside. Any program **outside** that treats such a file as instructions runs it with full access to your machine: git (hooks, `core.fsmonitor`), direnv (`.envrc`, nix-direnv's `.direnv/` cache), editors (tasks, `.venv/bin/python`, `node_modules/.bin`), `nix develop`, `pnpm install`. Hence: **`~/sandboxes/*` is untrusted outside.**
@@ -102,6 +118,7 @@ What does not:
 - No nested user namespaces: tools that build their own sandbox (`bwrap`, `podman`, Chromium/Electron) do not run.
 - Blocked syscalls (`seccomp.c`): io_uring, userfaultfd, eBPF, `perf_event_open`, kernel keyring, mount/module calls, `setns`, `TIOCSTI`. Programs see `ENOSYS` and fall back; `perf` and eBPF tools do not work.
 - Namespaces are not a VM: kernel bugs outside that filter can still break out.
+- A container engine (see above) runs container code outside the jail's seccomp filter and with user namespaces, as its own user. That is weaker than the jail itself; use it only for sandboxes that need it.
 
 ## Why it is built this way
 
@@ -110,4 +127,5 @@ What does not:
 - **`.sandbox/` read-only:** otherwise code inside could rewrite its own configuration, e.g. turn the network on for the next start.
 - **Project flakes evaluated outside, not `nix` inside:** `nix` inside would need the daemon socket, and as a `trusted-user` code could then disable the build sandbox. Instead `sandbox` copies only `flake.nix`/`flake.lock`, evaluates them in pure mode (no reading files outside the flake, no commands; `nixConfig` ignored), builds in Nix's build sandbox and refuses paths leading out of the sandbox folder. Nix's own bugs remain a risk.
 - **ssh without a port:** `~/.ssh/config` (hosts with Zed) has a `sandbox-*` block whose `ProxyCommand` starts the jail with `sshd -i` speaking over the pipe, so it works offline and no other sandbox can connect. The client key `~/.ssh/sandbox_ed25519` stays outside; the host key is created per connection in the jail's `/tmp`. Zed's remote server comes from the editor's own package (`.sandbox-home/.zed_server/`), so versions always match.
+- **Containers via a separate engine, not inside the jail:** an engine inside would need user namespaces and mount calls, exactly what the jail blocks; the host's Docker socket would be root on the machine. A rootless Podman per sandbox under its own user, in a mount namespace with only that sandbox folder, keeps an escape away from your account and your files.
 - **Guards wrap the packages** (`guard.nix`) rather than relying on habits, because the dangerous call usually comes from a tool, not from you typing it.

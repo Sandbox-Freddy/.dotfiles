@@ -21,6 +21,9 @@
       else null;
   };
 in {
+  # Optional rootless Podman per sandbox (modules.console.sandbox.containers).
+  imports = [./containers.nix];
+
   environment.systemPackages = [sandbox];
 
   # Wrappers that keep git and direnv away from sandbox folders on the host;

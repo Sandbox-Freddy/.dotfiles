@@ -2,8 +2,8 @@
 # (CI runs it). It boots a machine with ./sandbox.nix and checks what the
 # README promises: what is (not) visible inside, read-only .sandbox/, no
 # nested user namespaces, the seccomp filter, no network when off, the
-# project-flake guards, `ssh sandbox-<name>` and the host-side git/direnv
-# guards.
+# project-flake guards, `ssh sandbox-<name>`, the host-side git/direnv
+# guards and the per-sandbox container engine.
 #
 # The VM has no network and no binary cache, so the environments the test
 # sandboxes need are built here and handed in; `sandbox` inside then finds
@@ -32,7 +32,21 @@
         flakes = ["proj"];
       }
     '';
+    containers = builtins.toFile "containers.nix" ''
+      {pkgs}: {
+        packages = [pkgs.util-linux pkgs.perl pkgs.docker-client];
+        allowNetwork = false;
+      }
+    '';
   };
+
+  # An image built without registry or network: a static busybox, plus a RUN
+  # step, which is what makes builds dangerous (code from the sandbox runs).
+  dockerfile = builtins.toFile "Dockerfile" ''
+    FROM scratch
+    COPY busybox /bin/busybox
+    RUN ["/bin/busybox", "sh", "-c", "/bin/busybox echo built > /built"]
+  '';
 
   # What `sandbox` builds for a config; must match its env.nix call exactly.
   envFor = config:
@@ -85,6 +99,7 @@ in
       config = {
         _module.args.hostVariables.username = "alice";
         users.users.alice.isNormalUser = true;
+        modules.console.sandbox.containers = ["t"];
         # What software/git.nix and console/fish.nix install on the hosts.
         environment.systemPackages = [
           (sandboxGuard.git pkgs.git)
@@ -100,7 +115,7 @@ in
           cores = 2;
           additionalPaths =
             [pkgs.path]
-            ++ map envFor [configs.offline configs.online];
+            ++ map envFor [configs.offline configs.online configs.containers];
         };
 
         environment.etc = {
@@ -109,6 +124,9 @@ in
           "sandbox-test/flakes.nix".source = configs.flakes;
           "sandbox-test/evil-flake.nix".source = evilFlake;
           "sandbox-test/empty-flake.nix".source = emptyFlake;
+          "sandbox-test/containers.nix".source = configs.containers;
+          "sandbox-test/image/Dockerfile".source = dockerfile;
+          "sandbox-test/image/busybox".source = "${pkgs.pkgsStatic.busybox}/bin/busybox";
         };
       };
     };
@@ -215,5 +233,29 @@ in
           alice("test -e ~/pwned")
           # the shell hook calls the guarded binary, not the real one
           alice("direnv hook bash | grep -q \"$(readlink -f $(command -v direnv))\"")
+
+      with subtest("containers: built and run by the sandbox's own engine"):
+          use_config("containers")
+          # files of another owner (e.g. root, from the host's Docker) must not
+          # stop the first start, which sets up the ACLs
+          machine.succeed("mkdir /home/alice/sandboxes/t/rootfiles && touch /home/alice/sandboxes/t/rootfiles/x")
+          alice("mkdir ~/sandboxes/t/image && cp -L /etc/sandbox-test/image/* ~/sandboxes/t/image/")
+          inside('docker build -q -t img "$SANDBOX/image"')
+          assert inside("docker run --rm img /bin/busybox cat /built").strip() == "built"
+          # the engine runs as its own user, not as alice
+          assert machine.succeed("systemctl show -P User sandbox-podman-t.service").strip() == "sandbox-t"
+          # of /home, containers see only the sandbox folder
+          out = inside("docker run --rm -v /home/alice:/h img /bin/busybox ls -A /h")
+          assert out.split() == ["sandboxes"], out
+          # bind mounts work both ways: written by the container, edited by alice
+          inside('docker run --rm -v "$SANDBOX/image:/w" img /bin/busybox sh -c "echo x > /w/out"')
+          inside('echo y >> "$SANDBOX/image/out" && rm "$SANDBOX/image/out"')
+          # but a container can neither change .sandbox/ nor move it away
+          inside('! docker run --rm -v "$SANDBOX:/s" img /bin/busybox sh -c "echo x >> /s/.sandbox/config.nix"')
+          inside('! docker run --rm -v "$SANDBOX:/s" img /bin/busybox mv /s/.sandbox /s/moved')
+          alice("test -f ~/sandboxes/t/.sandbox/config.nix")
+          # sandboxes without an engine get no socket
+          alice("sandbox new u && install -m 644 /etc/sandbox-test/offline.nix ~/sandboxes/u/.sandbox/config.nix")
+          alice("sandbox u -- sh -c 'test ! -e /run/docker.sock'")
     '';
   }

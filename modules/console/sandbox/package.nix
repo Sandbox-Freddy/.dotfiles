@@ -114,7 +114,7 @@
 in
   pkgs.writeShellApplication {
     name = "sandbox";
-    runtimeInputs = [pkgs.bubblewrap pkgs.coreutils pkgs.openssh];
+    runtimeInputs = [pkgs.acl pkgs.bubblewrap pkgs.coreutils pkgs.findutils pkgs.openssh];
     text = ''
       # errexit also inside $(...): build_env runs in one, and its checks must
       # abort the start, not just the check.
@@ -247,6 +247,39 @@ in
           "''${args[@]}" --argstr flakePaths "$tmp/paths"
       }
 
+      # Once per sandbox with a container engine (containers.nix): let its user
+      # read and write the sandbox folder, so bind mounts work, and make files
+      # either side creates usable by the other (default ACLs). Not .sandbox/,
+      # and the folder itself only to list and enter: with write access there,
+      # a container could rename .sandbox/ and put its own definition in place.
+      grant_containers() {
+        local marker="$dir/.sandbox/containers-acl"
+        [ -e "$marker" ] && return 0
+        local user="sandbox-$name" me entry foreign=0
+        me=$(id -un)
+        echo "Granting $user access to $dir (once)" >&2
+        setfacl -m "u:$user:rx,d:u:$user:rwX,d:u:$me:rwX" -- "$dir"
+        for entry in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+          [ -e "$entry" ] || continue
+          [ "$entry" = "$dir/.sandbox" ] && continue
+          # Only our own files: ACLs on others' need their owner (or root).
+          find -P "$entry" -user "$me" -type d \
+            -exec setfacl -m "u:$user:rwX,d:u:$user:rwX,d:u:$me:rwX" -- {} +
+          find -P "$entry" -user "$me" ! -type d ! -type l \
+            -exec setfacl -m "u:$user:rwX" -- {} +
+          foreign=$((foreign + $(find -P "$entry" ! -user "$me" -printf . | wc -c)))
+        done
+        if [ "$foreign" -gt 0 ]; then
+          echo "sandbox: $foreign files in $dir belong to other users (e.g. root, from a" >&2
+          echo "sandbox: container of the host's Docker); containers cannot write them." >&2
+          echo "sandbox: To take them over, except hard links (one could point at a system" >&2
+          echo "sandbox: file) and without following symlinks (-h), then grant again:" >&2
+          echo "sandbox:   sudo find '$dir' -xdev ! -user $me \\( -type d -o -links 1 \\) -exec chown -h $me: {} +" >&2
+          echo "sandbox:   rm '$marker'" >&2
+        fi
+        touch "$marker"
+      }
+
       # run <mode> [command...]: starts the jail of $name/$dir and never
       # returns. Modes: shell (fish with the sandbox prompt), command (the given
       # command), ssh (sshd -i on the connection that ssh_proxy put on fd 9).
@@ -267,6 +300,15 @@ in
           "SANDBOX=$dir"
           "SANDBOX_NAME=$name"
         )
+
+        # The sandbox's container engine, if it has one (containers.nix).
+        local engine="/run/sandbox-podman/$name.sock" engineArgs=()
+        if [ -S "$engine" ]; then
+          grant_containers
+          engineArgs=(--bind "$engine" /run/docker.sock --symlink ../run /var/run)
+          # Podman's API has no BuildKit: the docker CLI must use the classic builder.
+          vars+=("DOCKER_HOST=unix:///run/docker.sock" "DOCKER_BUILDKIT=0")
+        fi
 
         # Stay in the current subfolder if we are already inside the sandbox.
         local workdir="$dir"
@@ -299,6 +341,7 @@ in
           --setenv TERM "''${TERM:-xterm-256color}"
           --setenv PS1 "[$name \\W]\\$ "
         )
+        args+=("''${engineArgs[@]}")
         local var target link
         for var in "''${vars[@]}"; do
           args+=(--setenv "''${var%%=*}" "''${var#*=}")

@@ -37,6 +37,9 @@
     ];
   };
 
+  # Own rootless Podman as /run/docker.sock in these sandboxes (console/sandbox/containers.nix).
+  modules.console.sandbox.containers = ["mednis"];
+
   modules.system.ssh = {
     settings = {
       "github-personal" = {
