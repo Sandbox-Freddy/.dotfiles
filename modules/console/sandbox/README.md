@@ -12,6 +12,7 @@ sandbox list                        # list all sandboxes
 sandbox customer-a                  # open fish in the sandbox, leave with `exit`
 sandbox customer-a -- aws s3 ls     # run a single command in the sandbox
 sandbox                             # open the sandbox of the current folder (only under ~/sandboxes/<name>/)
+ssh sandbox-customer-a              # the same over ssh, e.g. for Zed (see below)
 ```
 
 ## Shell
@@ -29,6 +30,7 @@ Every sandbox runs **fish with your oh-my-posh theme** (`modules/console/oh-my-p
 ~/sandboxes/customer-a/
 ├── .sandbox/
 │   ├── config.nix     ← software + network (read-only inside the sandbox)
+│   ├── ssh/           ← host key + authorized_keys for `ssh sandbox-<name>`
 │   └── result         ← built environment (protects it from `cleanup`)
 ├── .sandbox-home/     ← HOME inside the sandbox (configs, credentials)
 └── ...                ← your files, cloned repos etc.
@@ -38,7 +40,7 @@ Every sandbox runs **fish with your oh-my-posh theme** (`modules/console/oh-my-p
 |---|---|
 | the sandbox folder | read and write (except `.sandbox/`: read-only) |
 | `HOME` | `.sandbox-home/` |
-| `/nix/store` | only the packages from `config.nix`, the base tools (see below) and fish/oh-my-posh, each with dependencies |
+| `/nix/store` | only the packages from `config.nix`, the base tools (see below) and fish/oh-my-posh, each with dependencies; for `ssh sandbox-<name>` also openssh and Zed's remote server |
 | `/etc` | only a generated `passwd`/`group` with your user; with network also the host's `resolv.conf` and `hosts` (read-only) |
 | `/dev`, `/proc` | minimal: no USB, no YubiKey, no GPU, no sound |
 | `/tmp` | empty and ephemeral |
@@ -146,14 +148,30 @@ Hence: **`~/sandboxes/*` is untrusted outside.**
 - **This only covers paths that really start with `~/sandboxes/`.** oh-my-posh does not resolve symlinks. So do **not create symlinks** to sandbox folders, e.g. `~/projects/customer-a -> ~/sandboxes/customer-a`. A `cd` through such a link would run git outside again. Code in the sandbox cannot create such links itself.
 - No `direnv allow`, `nix develop` or `nix run` in sandbox folders. For project flakes there is `flakes` in `config.nix` (see [Project flakes](#project-flakes)).
 
-## Editors (Zed, VS Code)
+## Zed (remote project)
+
+With Zed you do not open a sandbox folder directly, but as a **remote project over SSH**. Zed's window stays outside; everything that executes project code runs **inside** the sandbox through Zed's remote server: language servers (TypeScript, ESLint on save), git, terminal, tasks, formatters and the project's `.zed/settings.json`.
+
+In Zed: *Open Remote Project* (command palette: `projects: open remote`) → *Connect New Server* → `ssh sandbox-customer-a` → choose the folder, e.g. `~/dev/my-project` (`~` is `.sandbox-home/` there).
+
+How it works:
+
+- `ssh sandbox-<name>` does not open a network connection. `~/.ssh/config` (from `sandbox.nix`, on hosts with Zed) has a `ProxyCommand` that starts the sandbox and runs an `sshd -i` inside, which speaks SSH over that pipe. No port is opened, so it also works with `allowNetwork = false`, and no other sandbox can connect.
+- The first connection creates the client key `~/.ssh/sandbox_ed25519` (it stays outside) and, per sandbox, a host key and `authorized_keys` in `.sandbox/ssh/` (read-only inside).
+- Zed's remote server comes from the same nixpkgs package as the editor, linked into `.sandbox-home/.zed_server/`, so its version always matches and nothing is downloaded.
+- Zed sends everything through one SSH connection, so it is one sandbox instance. Closing Zed ends it, including processes started there. Changes to `config.nix` or a project flake apply on the next connection.
+- What Zed itself downloads on demand (Node, language servers) lands in `.sandbox-home/` and runs inside the sandbox; that needs `allowNetwork = true` or the tools in `config.nix`.
+
+Still outside: Zed's window, which displays and parses the files, and the `ssh` client, without agent or X11 forwarding. A bug in either that a crafted file triggers is the remaining risk.
+
+## Other editors (VS Code), Zed with a local folder
 
 The editor runs **outside** the sandbox, with all the risks from the section above. The integrated terminal, git integration, language servers, extensions and tasks run without isolation.
 
 When you open a sandbox folder in an editor:
 
 - **VS Code:** open the folder in **Restricted Mode**, i.e. click *No* at "Do you trust the authors?". Then no tasks, no workspace settings from `.vscode/` and no extensions that execute code will run.
-- **Zed:** Zed does not ask about trust. If the folder contains `.zed/` settings you did not write yourself, do not open it in Zed.
+- **Zed:** use a remote project (see above). Zed does not ask about trust, so opening a sandbox folder as a local folder runs its language servers, ESLint, git and `.zed/` settings outside.
 - **Do not select interpreters or tools from the project** in the editor, e.g. `.venv/bin/python`. The file may have been swapped from inside the sandbox.
 - **Terminal:** type `sandbox` in the editor terminal; that opens the folder's sandbox. Do not put terminal settings in `.vscode/` or `.zed/` inside the sandbox folder for this, because code in the sandbox could rewrite them.
 

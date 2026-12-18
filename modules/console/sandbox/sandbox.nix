@@ -4,10 +4,15 @@
 # every sandbox after a rebuild. Next to this module: config.nix (written into
 # each new sandbox) and env.nix (builds its environment). Docs: ./README.md.
 {
+  config,
   lib,
   pkgs,
+  hostVariables,
   ...
 }: let
+  hmUser = config.home-manager.users.${hostVariables.username};
+  zed = config.modules.software.zed.enable;
+
   # The host's oh-my-posh theme (data owned by console/fish.nix), adapted:
   # - the shell segment gets the sandbox name prepended so it is obvious you
   #   are inside; the glyph is nf-fa-lock (U+F023),
@@ -60,9 +65,49 @@
       concatStringsSep "" (map (d: installable d + "\n") drvs)
   '';
 
+  # `sandbox ssh-proxy`: an sshd speaking over stdin/stdout (`-i`), started
+  # inside the jail as an ssh ProxyCommand. No port is opened, so it works with
+  # allowNetwork = false and no other sandbox can reach it. Host key,
+  # authorized_keys and SetEnv are passed per sandbox on the command line.
+  sshdConfig = pkgs.writeText "sandbox-sshd_config" ''
+    PubkeyAuthentication yes
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    UsePAM no
+    # Not root: sshd can only log in its own user anyway, and the key files are
+    # read-only inside the jail.
+    StrictModes no
+    PidFile none
+    DisableForwarding yes
+    PermitUserRC no
+    PermitUserEnvironment no
+    PrintMotd no
+    PrintLastLog no
+    LogLevel ERROR
+    Subsystem sftp internal-sftp
+  '';
+
+  # Zed's remote server, from the same package as the editor, so the versions
+  # always match and Zed never downloads one.
+  zedRemoteServer = hmUser.programs.zed-editor.package.remote_server;
+
+  # Shell snippet for `enter` (uses its $home): put the server where Zed looks
+  # for it before downloading one.
+  linkZedServer = lib.optionalString zed ''
+    mkdir -p "$home/.zed_server"
+    for server in ${zedRemoteServer}/bin/zed-remote-server-*; do
+      ln -sfn "$server" "$home/.zed_server/''${server##*/}"
+    done
+  '';
+
+  sshClosure = pkgs.closureInfo {
+    rootPaths = [pkgs.openssh sshdConfig] ++ lib.optional zed zedRemoteServer;
+  };
+
   sandbox = pkgs.writeShellApplication {
     name = "sandbox";
-    runtimeInputs = [pkgs.bubblewrap pkgs.coreutils];
+    runtimeInputs = [pkgs.bubblewrap pkgs.coreutils pkgs.openssh];
     text = ''
       base="$HOME/sandboxes"
 
@@ -74,6 +119,8 @@
         sandbox <name>                  open a shell in the sandbox
         sandbox <name> -- <command>     run a single command in the sandbox
         sandbox                         open the sandbox of the current folder
+        sandbox ssh-proxy sandbox-<name>
+                                        ssh ProxyCommand (ssh sandbox-<name>, Zed)
       EOF
       }
 
@@ -86,7 +133,7 @@
         [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
           die "invalid name '$1' (allowed: letters, digits, . _ -)"
         case "$1" in
-          new | list | help) die "'$1' is a command, not a sandbox name" ;;
+          new | list | help | ssh-proxy) die "'$1' is a command, not a sandbox name" ;;
         esac
       }
 
@@ -150,6 +197,29 @@
           "''${installables[@]}" >"$tmp/paths"
       }
 
+      # ProxyCommand for `ssh sandbox-<name>`: stdin/stdout are the ssh
+      # connection, so nothing here may read stdin or write to stdout.
+      ssh_proxy() {
+        local name=''${1#sandbox-}
+        check_name "$name"
+        local dir="$base/$name"
+        [ -f "$dir/.sandbox/config.nix" ] ||
+          die "sandbox '$name' does not exist (create it with: sandbox new $name)"
+        # The client key stays outside; the jail only sees its public half.
+        local key="$HOME/.ssh/sandbox_ed25519"
+        if [ ! -f "$key" ]; then
+          [ -d "$HOME/.ssh" ] || mkdir -m 700 "$HOME/.ssh"
+          ssh-keygen -q -t ed25519 -N "" -C sandbox -f "$key" </dev/null >&2
+        fi
+        mkdir -p "$dir/.sandbox/ssh"
+        if [ ! -f "$dir/.sandbox/ssh/host_ed25519" ]; then
+          ssh-keygen -q -t ed25519 -N "" -C "sandbox-$name" \
+            -f "$dir/.sandbox/ssh/host_ed25519" </dev/null >&2
+        fi
+        install -m 644 "$key.pub" "$dir/.sandbox/ssh/authorized_keys"
+        ssh_mode=1 enter "$name"
+      }
+
       enter() {
         local name=$1
         shift
@@ -199,6 +269,20 @@
         local home="$dir/.sandbox-home"
         mkdir -p "$home"
 
+        # Environment of every process inside; also handed to sshd (SetEnv),
+        # which otherwise resets it for ssh sessions.
+        local vars=(
+          "PATH=$env/bin:${pkgs.fish}/bin"
+          "SHELL=${lib.getExe pkgs.fish}"
+          "TERMINFO_DIRS=$env/share/terminfo"
+          "LANG=C.UTF-8"
+          "SSL_CERT_FILE=$env/etc/ssl/certs/ca-bundle.crt"
+          "SANDBOX=$dir"
+          "SANDBOX_NAME=$name"
+          "NIX_LD=$ld"
+          "NIX_LD_LIBRARY_PATH=$ld_libs/lib"
+        )
+
         local args=(
           --unshare-all
           # No nested user namespaces inside: they are rarely needed there and
@@ -223,20 +307,15 @@
           --ro-bind-data 3 /etc/passwd
           --ro-bind-data 4 /etc/group
           --clearenv
-          --setenv PATH "$env/bin:${pkgs.fish}/bin"
-          --setenv SHELL ${lib.getExe pkgs.fish}
           --setenv HOME "$home"
           --setenv USER "$(id -un)"
           --setenv TERM "''${TERM:-xterm-256color}"
-          --setenv TERMINFO_DIRS "$env/share/terminfo"
-          --setenv LANG C.UTF-8
-          --setenv SSL_CERT_FILE "$env/etc/ssl/certs/ca-bundle.crt"
-          --setenv SANDBOX "$dir"
-          --setenv SANDBOX_NAME "$name"
-          --setenv NIX_LD "$ld"
-          --setenv NIX_LD_LIBRARY_PATH "$ld_libs/lib"
           --setenv PS1 "[$name \\W]\\$ "
         )
+        local var
+        for var in "''${vars[@]}"; do
+          args+=(--setenv "''${var%%=*}" "''${var#*=}")
+        done
         if [ "$(cat "$built/network")" = true ]; then
           args+=(
             --share-net
@@ -244,13 +323,24 @@
             --ro-bind /etc/hosts /etc/hosts
           )
         fi
-        while read -r path; do
-          args+=(--ro-bind "$path" "$path")
-        done < <(sort -u "$built/store-paths" ${shellClosure}/store-paths)
+        local closures=("$built/store-paths" ${shellClosure}/store-paths)
 
-        if [ $# -eq 0 ]; then
+        if [ "''${ssh_mode:-}" = 1 ]; then
+          closures+=(${sshClosure}/store-paths)
+          # No terminal of the caller to protect, but no reason to share one.
+          args+=(--new-session)
+          ${linkZedServer}
+          set -- ${pkgs.openssh}/bin/sshd -i -f ${sshdConfig} \
+            -o "HostKey $dir/.sandbox/ssh/host_ed25519" \
+            -o "AuthorizedKeysFile $dir/.sandbox/ssh/authorized_keys" \
+            -o "SetEnv ''${vars[*]}"
+        elif [ $# -eq 0 ]; then
           set -- ${lib.getExe pkgs.fish} --init-command "source ${fishInit}"
         fi
+
+        while read -r path; do
+          args+=(--ro-bind "$path" "$path")
+        done < <(sort -u "''${closures[@]}")
 
         exec bwrap "''${args[@]}" -- "$@" \
           3< <(printf '%s:x:%s:%s::%s:/bin/sh\n' "$(id -un)" "$(id -u)" "$(id -g)" "$home") \
@@ -264,6 +354,10 @@
           new "$2"
           ;;
         list) list ;;
+        ssh-proxy)
+          [ $# -eq 2 ] || die "usage: sandbox ssh-proxy sandbox-<name>"
+          ssh_proxy "$2"
+          ;;
         "")
           # No argument: the sandbox around the current directory.
           case "$PWD/" in
@@ -288,6 +382,25 @@
   };
 in {
   environment.systemPackages = [sandbox];
+
+  # `ssh sandbox-<name>` and Zed's "Open Remote Project" reach a sandbox
+  # through `sandbox ssh-proxy`. Host keys are not checked: the "connection" is
+  # a pipe to a local process, there is nothing in between to impersonate it.
+  home-manager.users.${hostVariables.username}.programs.ssh = lib.mkIf zed {
+    enable = true;
+    enableDefaultConfig = lib.mkDefault false;
+    settings."sandbox-*" = {
+      ProxyCommand = "${lib.getExe sandbox} ssh-proxy %n";
+      IdentityFile = "~/.ssh/sandbox_ed25519";
+      IdentitiesOnly = true;
+      IdentityAgent = "none";
+      UserKnownHostsFile = "/dev/null";
+      StrictHostKeyChecking = "no";
+      ForwardAgent = false;
+      ForwardX11 = false;
+      LogLevel = "ERROR";
+    };
+  };
 
   # The jail shares the caller's terminal (no --new-session, which would break
   # job control in the shell). With legacy TIOCSTI, code inside could push
