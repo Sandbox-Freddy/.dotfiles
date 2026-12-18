@@ -35,6 +35,13 @@
     ${lib.getExe pkgs.oh-my-posh} init fish --config ${theme} | source
   '';
 
+  # The seccomp filter every process inside runs under (see seccomp.c), as the
+  # BPF program bwrap loads.
+  seccompFilter = pkgs.runCommandCC "sandbox-seccomp.bpf" {buildInputs = [pkgs.libseccomp];} ''
+    $CC -O2 -Wall -Wextra -Werror -o gen ${./seccomp.c} -lseccomp
+    ./gen > $out
+  '';
+
   # The shell layer every sandbox gets, mounted next to its own packages.
   shellClosure = pkgs.closureInfo {rootPaths = [pkgs.fish fishInit];};
 
@@ -63,8 +70,8 @@
 
   # `sandbox ssh-proxy`: an sshd speaking over stdin/stdout (`-i`), started
   # inside the jail as an ssh ProxyCommand. No port is opened, so it works with
-  # allowNetwork = false and no other sandbox can reach it. Host key,
-  # authorized_keys and SetEnv are passed per sandbox on the command line.
+  # allowNetwork = false and no other sandbox can reach it. authorized_keys and
+  # SetEnv are passed per sandbox on the command line.
   sshdConfig = pkgs.writeText "sandbox-sshd_config" ''
     PubkeyAuthentication yes
     AuthenticationMethods publickey
@@ -84,8 +91,17 @@
     Subsystem sftp internal-sftp
   '';
 
+  # Runs inside the jail. The host key is created fresh per connection in the
+  # jail's own /tmp, so no private key is stored in the sandbox folder. (The
+  # client does not check it anyway: the "connection" is a pipe to a local
+  # process.) stdout is the connection, so nothing else may write to it.
+  sshdStart = pkgs.writeShellScript "sandbox-sshd" ''
+    ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -f /tmp/ssh_host_ed25519 </dev/null >&2
+    exec ${pkgs.openssh}/bin/sshd -i -f ${sshdConfig} -o HostKey=/tmp/ssh_host_ed25519 "$@"
+  '';
+
   sshClosure = pkgs.closureInfo {
-    rootPaths = [pkgs.openssh sshdConfig] ++ lib.optional (zedRemoteServer != null) zedRemoteServer;
+    rootPaths = [sshdStart] ++ lib.optional (zedRemoteServer != null) zedRemoteServer;
   };
 
   # Put Zed's server where Zed looks for it before downloading one.
@@ -263,6 +279,8 @@ in
           # (--disable-userns needs --unshare-user, which --unshare-all only tries.)
           --unshare-user
           --disable-userns
+          # Syscall filter (seccomp.c): io_uring, userfaultfd, bpf, keyring, ...
+          --seccomp 5
           --die-with-parent
           --hostname "$name"
           --dev /dev
@@ -316,8 +334,7 @@ in
               [[ $var != *'"'* ]] || die "cannot pass to sshd: $var"
               setenv+=" \"$var\""
             done
-            set -- ${pkgs.openssh}/bin/sshd -i -f ${sshdConfig} \
-              -o "HostKey \"$dir/.sandbox/ssh/host_ed25519\"" \
+            set -- ${sshdStart} \
               -o "AuthorizedKeysFile \"$dir/.sandbox/ssh/authorized_keys\"" \
               -o "$setenv"
             out=9
@@ -331,6 +348,7 @@ in
         exec bwrap "''${args[@]}" -- "$@" \
           3< <(printf '%s:x:%s:%s::%s:/bin/sh\n' "$(id -un)" "$(id -u)" "$(id -g)" "$home") \
           4< <(printf '%s:x:%s:\n' "$(id -gn)" "$(id -g)") \
+          5<${seccompFilter} \
           >&"$out" 9>&-
       }
 
@@ -348,10 +366,8 @@ in
           ssh-keygen -q -t ed25519 -N "" -C sandbox -f "$key" </dev/null
         fi
         mkdir -p "$dir/.sandbox/ssh"
-        if [ ! -f "$dir/.sandbox/ssh/host_ed25519" ]; then
-          ssh-keygen -q -t ed25519 -N "" -C "sandbox-$name" \
-            -f "$dir/.sandbox/ssh/host_ed25519" </dev/null
-        fi
+        # Host keys used to be stored here; they are now per connection.
+        rm -f "$dir/.sandbox/ssh/host_ed25519" "$dir/.sandbox/ssh/host_ed25519.pub"
         install -m 644 "$key.pub" "$dir/.sandbox/ssh/authorized_keys"
         run ssh
       }

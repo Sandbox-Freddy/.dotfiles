@@ -3,6 +3,7 @@
   pkgs,
   lib,
   hostVariables,
+  sandboxGuard,
   ...
 }: let
   cfg = config.modules.software.git;
@@ -44,7 +45,8 @@ in {
           credential.helper = "libsecret";
         };
         includes = cfg.includes;
-        package = pkgs.gitFull;
+        # Refuses to run on repositories under ~/sandboxes (console/sandbox/guard.nix).
+        package = sandboxGuard.git pkgs.gitFull;
       };
     };
   };

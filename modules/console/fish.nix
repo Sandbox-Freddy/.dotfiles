@@ -4,6 +4,7 @@
   lib,
   hostVariables,
   mkOutOfStorePath,
+  sandboxGuard,
   ...
 }: {
   options.modules.console.fish = {
@@ -60,6 +61,8 @@
       };
       programs.direnv = {
         enable = true;
+        # Never loads an .envrc under ~/sandboxes (console/sandbox/guard.nix).
+        package = sandboxGuard.direnv pkgs.direnv;
         nix-direnv.enable = true;
       };
     };

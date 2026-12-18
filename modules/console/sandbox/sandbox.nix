@@ -23,6 +23,10 @@
 in {
   environment.systemPackages = [sandbox];
 
+  # Wrappers that keep git and direnv away from sandbox folders on the host;
+  # applied by software/git.nix and console/fish.nix.
+  _module.args.sandboxGuard = pkgs.callPackage ./guard.nix {};
+
   # `ssh sandbox-<name>` and Zed's "Open Remote Project" reach a sandbox
   # through `sandbox ssh-proxy`. Host keys are not checked: the "connection" is
   # a pipe to a local process, there is nothing in between to impersonate it.

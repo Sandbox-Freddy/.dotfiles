@@ -30,7 +30,7 @@ Every sandbox runs **fish with your oh-my-posh theme** (`modules/console/oh-my-p
 ~/sandboxes/customer-a/
 ├── .sandbox/
 │   ├── config.nix     ← software + network (read-only inside the sandbox)
-│   ├── ssh/           ← host key + authorized_keys for `ssh sandbox-<name>`
+│   ├── ssh/           ← authorized_keys for `ssh sandbox-<name>`
 │   └── result         ← built environment (protects it from `cleanup`)
 ├── .sandbox-home/     ← HOME inside the sandbox (configs, credentials)
 └── ...                ← your files, cloned repos etc.
@@ -143,10 +143,14 @@ Examples:
 
 Hence: **`~/sandboxes/*` is untrusted outside.**
 
-- Run git commands for sandbox repos **only inside the sandbox**.
+- Run git commands for sandbox repos **only inside the sandbox**. Outside, `git` and `direnv` enforce this (`guard.nix`, wrapped into the packages from `software/git.nix` and `console/fish.nix`):
+  - `git` refuses to work on a repository under `~/sandboxes`: as the current folder, via `-C`, `--git-dir`/`--work-tree`, `GIT_DIR`/`GIT_WORK_TREE`, and also through symlinks. This covers editors and IDEs that call `git` from `PATH`. `git clone <url> ~/sandboxes/...` from outside still works.
+  - `direnv` never loads an `.envrc` under `~/sandboxes`, not even one allowed earlier (nix-direnv would otherwise keep sourcing its cache in `.direnv/`, which the sandbox can rewrite, without asking again). `direnv allow`/`exec` there are refused.
+  - `SANDBOX_GUARD=off git ...` skips the guard, for a repository you know is clean.
+  - Programs with their own git implementation (libgit2, gitoxide, e.g. Zed or JetBrains for a *local* folder) do not go through the wrapper.
 - The fish prompt outside runs neither git nor language tools (node, python, rust, .NET etc.) under `~/sandboxes`. `exclude_folders` in the relevant segments of `modules/console/oh-my-posh/theme/atomic.omp.json` takes care of that. The prompt inside the sandbox still shows everything.
 - **This only covers paths that really start with `~/sandboxes/`.** oh-my-posh does not resolve symlinks. So do **not create symlinks** to sandbox folders, e.g. `~/projects/customer-a -> ~/sandboxes/customer-a`. A `cd` through such a link would run git outside again. Code in the sandbox cannot create such links itself.
-- No `direnv allow`, `nix develop` or `nix run` in sandbox folders. For project flakes there is `flakes` in `config.nix` (see [Project flakes](#project-flakes)).
+- No `nix develop` or `nix run` in sandbox folders. For project flakes there is `flakes` in `config.nix` (see [Project flakes](#project-flakes)).
 
 ## Zed (remote project)
 
@@ -157,7 +161,7 @@ In Zed: *Open Remote Project* (command palette: `projects: open remote`) → *Co
 How it works:
 
 - `ssh sandbox-<name>` does not open a network connection. `~/.ssh/config` (from `sandbox.nix`, on hosts with Zed) has a `ProxyCommand` that starts the sandbox and runs an `sshd -i` inside, which speaks SSH over that pipe. No port is opened, so it also works with `allowNetwork = false`, and no other sandbox can connect.
-- The first connection creates the client key `~/.ssh/sandbox_ed25519` (it stays outside) and, per sandbox, a host key and `authorized_keys` in `.sandbox/ssh/` (read-only inside).
+- The first connection creates the client key `~/.ssh/sandbox_ed25519` (it stays outside) and, per sandbox, `authorized_keys` in `.sandbox/ssh/` (read-only inside). sshd's host key is created fresh per connection in the jail's `/tmp`, so no private key is stored in the sandbox folder.
 - Zed's remote server comes from the same nixpkgs package as the editor, linked into `.sandbox-home/.zed_server/`, so its version always matches and nothing is downloaded.
 - Zed sends everything through one SSH connection, so it is one sandbox instance. Closing Zed ends it, including processes started there. Changes to `config.nix` or a project flake apply on the next connection.
 - What Zed itself downloads on demand (Node, language servers) lands in `.sandbox-home/` and runs inside the sandbox; that needs `allowNetwork = true` or the tools in `config.nix`.
@@ -185,11 +189,12 @@ When you open a sandbox folder in an editor:
 - **No SSH agent** from the host. SSH keys for the sandbox live in `.sandbox-home/.ssh/`.
 - With `allowNetwork = true` there is no network isolation (no filtering by domain, `localhost` is reachable).
 - Namespaces are not a VM. The sandbox does not protect against kernel bugs.
+- **Syscall filter (seccomp, `seccomp.c`):** io_uring, userfaultfd, eBPF, `perf_event_open`, the kernel keyring, open-by-handle, mount and module calls, `setns` and terminal input injection (`TIOCSTI`) are blocked. These are frequent starting points for kernel exploits and not needed for development. Programs see `ENOSYS` ("not supported") and fall back, e.g. Node/libuv without io_uring. Profilers based on `perf` and eBPF tools do not work inside.
 - **No nested namespaces:** programs in the sandbox cannot create their own user namespaces (`--disable-userns`), which shrinks the kernel attack surface. Tools that want to build a sandbox themselves (e.g. `bwrap`, `podman`, Chromium/Electron) therefore do not run inside.
 
 ## Why it is built this way
 
-- **Tested:** `test.nix` boots a VM with this module and checks the promises above (what is visible, read-only `.sandbox/`, no nested user namespaces, network on/off, the project-flake guards, `ssh sandbox-<name>`). CI runs it; locally: `nix build -L '.#checks.x86_64-linux.sandbox'`.
+- **Tested:** `test.nix` boots a VM with this module and checks the promises above (what is visible, read-only `.sandbox/`, no nested user namespaces, the seccomp filter, network on/off, the project-flake guards, `ssh sandbox-<name>`, the git/direnv guards outside). CI runs it; locally: `nix build -L '.#checks.x86_64-linux.sandbox'`.
 
 - **`config.nix` instead of a flake per sandbox:** a flake in the sandbox folder would copy the whole folder into the store on `nix run`, including the `.sandbox-home/` credentials. The store is readable by all users. `sandbox` imports only the single file `config.nix`.
 - **Evaluating project flakes outside instead of `nix` in the sandbox:** `nix` in the sandbox would need the Nix daemon's socket. Because your user is in `trusted-users`, code in the sandbox could use it to set e.g. `--option sandbox false` and start builds without isolation. Newly built store paths would not even be visible inside the sandbox.

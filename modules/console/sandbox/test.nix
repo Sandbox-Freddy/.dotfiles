@@ -1,8 +1,9 @@
 # VM test for the sandbox module: `nix build .#checks.x86_64-linux.sandbox`
 # (CI runs it). It boots a machine with ./sandbox.nix and checks what the
 # README promises: what is (not) visible inside, read-only .sandbox/, no
-# nested user namespaces, no network when off, the project-flake guards and
-# `ssh sandbox-<name>`.
+# nested user namespaces, the seccomp filter, no network when off, the
+# project-flake guards, `ssh sandbox-<name>` and the host-side git/direnv
+# guards.
 #
 # The VM has no network and no binary cache, so the environments the test
 # sandboxes need are built here and handed in; `sandbox` inside then finds
@@ -13,20 +14,20 @@
   configs = {
     offline = builtins.toFile "offline.nix" ''
       {pkgs}: {
-        packages = [pkgs.util-linux];
+        packages = [pkgs.util-linux pkgs.perl];
         allowNetwork = false;
       }
     '';
     online = builtins.toFile "online.nix" ''
       {pkgs}: {
-        packages = [pkgs.util-linux];
+        packages = [pkgs.util-linux pkgs.perl];
         allowNetwork = true;
       }
     '';
     # Same environment as `offline`; `flakes` only steers the `sandbox` script.
     flakes = builtins.toFile "flakes.nix" ''
       {pkgs}: {
-        packages = [pkgs.util-linux];
+        packages = [pkgs.util-linux pkgs.perl];
         allowNetwork = false;
         flakes = ["proj"];
       }
@@ -66,6 +67,10 @@ in
     name = "sandbox";
 
     nodes.machine = {
+      pkgs,
+      sandboxGuard,
+      ...
+    }: {
       imports = [./sandbox.nix];
 
       # Stand-ins for what the module reads from the rest of this flake.
@@ -80,6 +85,11 @@ in
       config = {
         _module.args.hostVariables.username = "alice";
         users.users.alice.isNormalUser = true;
+        # What software/git.nix and console/fish.nix install on the hosts.
+        environment.systemPackages = [
+          (sandboxGuard.git pkgs.git)
+          (sandboxGuard.direnv pkgs.direnv)
+        ];
 
         nix.settings = {
           experimental-features = ["nix-command" "flakes"];
@@ -137,6 +147,13 @@ in
       with subtest("no nested user namespaces"):
           inside("! unshare -U true")
 
+      with subtest("seccomp filter"):
+          inside("grep -q 'Seccomp:.2' /proc/self/status")
+          # syscall number -> errno; ENOSYS (38) for the denied ones
+          for nr, errno in [(425, 38), (323, 38), (321, 38), (250, 38), (298, 38), (39, 0)]:
+              out = inside(f"perl -e 'syscall({nr}, 0, 0, 0, 0, 0); print $!+0'")
+              assert out.strip() == str(errno), f"syscall {nr}: errno {out}, expected {errno}"
+
       with subtest("network follows allowNetwork"):
           inside("test $(grep -c : /proc/net/dev) -eq 1")  # only lo
           use_config("online")
@@ -170,12 +187,33 @@ in
           )
           out = alice(ssh + " 'echo $SANDBOX_NAME; test ! -e /home/alice/secret; ! unshare -U true'")
           assert out.strip() == "t", out
-          # the private key stays outside, only its public half is inside
+          # the private key stays outside, only its public half is inside;
+          # the host key exists only per connection, in the jail's /tmp
           inside("test ! -e /home/alice/.ssh")
-          inside('test -f "$SANDBOX/.sandbox/ssh/authorized_keys"')
+          inside('test "$(ls -A "$SANDBOX/.sandbox/ssh")" = authorized_keys')
           # output of `sandbox` itself must not reach the ssh connection
           use_config("flakes")
           alice("rm ~/sandboxes/t/proj && mkdir ~/sandboxes/t/proj && install -m 644 /etc/sandbox-test/empty-flake.nix ~/sandboxes/t/proj/flake.nix")
           assert alice(ssh + " 'echo ok'").strip() == "ok"
+
+      with subtest("git and direnv refuse sandbox folders outside"):
+          alice("mkdir ~/sandboxes/t/repo && cd ~/sandboxes/t/repo && SANDBOX_GUARD=off git init -q")
+          alice_fails("cd ~/sandboxes/t/repo && git status", "inside a sandbox")
+          alice_fails("git -C ~/sandboxes/t/repo status", "inside a sandbox")
+          alice_fails("GIT_DIR=~/sandboxes/t/repo/.git git log", "inside a sandbox")
+          alice("ln -s ~/sandboxes/t/repo ~/link && cd ~/link && ! git status")
+          alice("git init -q ~/plain && git -C ~/plain status")  # elsewhere: untouched
+          alice("git clone -q ~/plain ~/sandboxes/t/clone")  # cloning in from outside is fine
+          alice("echo 'touch ~/pwned' > ~/sandboxes/t/repo/.envrc")
+          alice_fails("cd ~/sandboxes/t/repo && direnv allow", "inside a sandbox")
+          # an .envrc allowed earlier (here: past the guard) is still not loaded ...
+          alice("cd ~/sandboxes/t/repo && SANDBOX_GUARD=off direnv allow")
+          alice("cd ~/sandboxes/t/repo && direnv export bash")
+          alice("test ! -e ~/pwned")
+          # ... which is what would happen without the guard
+          alice("cd ~/sandboxes/t/repo && SANDBOX_GUARD=off direnv export bash")
+          alice("test -e ~/pwned")
+          # the shell hook calls the guarded binary, not the real one
+          alice("direnv hook bash | grep -q \"$(readlink -f $(command -v direnv))\"")
     '';
   }
