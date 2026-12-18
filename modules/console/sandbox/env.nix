@@ -13,6 +13,8 @@
   system,
   configFile,
   flakePaths ? null,
+  # Appended to PATH: the shell layer mounted next to the environment (fish).
+  extraPath ? "",
 }: let
   pkgs = import nixpkgs {
     inherit system;
@@ -80,17 +82,33 @@
 
   # Every store path the environment needs; these are the only ones mounted.
   closure = pkgs.closureInfo {rootPaths = [env ldLibs pkgs.nix-ld pkgs.stdenv.cc.libc];};
+
+  # Without context: the shell layer is mounted separately, and the result must
+  # not depend on where the string came from (./test.nix prebuilds it).
+  pathSuffix = pkgs.lib.optionalString (extraPath != "") ":${builtins.unsafeDiscardStringContext extraPath}";
+
+  # Read by `sandbox`: KEY=VALUE lines for the jail's environment ...
+  environment = pkgs.writeText "sandbox-environment" ''
+    PATH=${env}/bin${pathSuffix}
+    TERMINFO_DIRS=${env}/share/terminfo
+    SSL_CERT_FILE=${env}/etc/ssl/certs/ca-bundle.crt
+    NIX_LD=${pkgs.stdenv.cc.bintools.dynamicLinker}
+    NIX_LD_LIBRARY_PATH=${ldLibs}/lib
+  '';
+  # ... and `<target> <link>` lines for symlinks it creates inside.
+  symlinks = pkgs.writeText "sandbox-symlinks" ''
+    ${env}/bin/sh /bin/sh
+    ${env}/bin/env /usr/bin/env
+    ${pkgs.nix-ld}/libexec/nix-ld ${loaderPath}
+  '';
 in
   pkgs.runCommand "sandbox" {
     # Read by `sandbox` via `nix eval` before the build.
     passthru.flakes = cfg.flakes;
   } ''
     mkdir $out
-    ln -s ${env} $out/env
+    ln -s ${environment} $out/environment
+    ln -s ${symlinks} $out/symlinks
     ln -s ${closure}/store-paths $out/store-paths
     echo ${pkgs.lib.boolToString cfg.allowNetwork} > $out/network
-    ln -s ${pkgs.nix-ld}/libexec/nix-ld $out/nix-ld
-    ln -s ${pkgs.stdenv.cc.bintools.dynamicLinker} $out/ld
-    ln -s ${ldLibs} $out/ld-libs
-    echo ${loaderPath} > $out/loader-path
   ''

@@ -189,6 +189,8 @@ When you open a sandbox folder in an editor:
 
 ## Why it is built this way
 
+- **Tested:** `test.nix` boots a VM with this module and checks the promises above (what is visible, read-only `.sandbox/`, no nested user namespaces, network on/off, the project-flake guards, `ssh sandbox-<name>`). CI runs it; locally: `nix build -L '.#checks.x86_64-linux.sandbox'`.
+
 - **`config.nix` instead of a flake per sandbox:** a flake in the sandbox folder would copy the whole folder into the store on `nix run`, including the `.sandbox-home/` credentials. The store is readable by all users. `sandbox` imports only the single file `config.nix`.
 - **Evaluating project flakes outside instead of `nix` in the sandbox:** `nix` in the sandbox would need the Nix daemon's socket. Because your user is in `trusted-users`, code in the sandbox could use it to set e.g. `--option sandbox false` and start builds without isolation. Newly built store paths would not even be visible inside the sandbox.
 - **`.sandbox/` read-only:** otherwise code in the sandbox could rewrite its own configuration, e.g. turn network on, and gain more rights on the next start. This only protects the sandbox configuration. Other files in the folder that programs outside read remain a risk (see [Security](#security-sandbox-folders-from-outside)).
