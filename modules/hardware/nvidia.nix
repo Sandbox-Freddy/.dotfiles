@@ -26,7 +26,9 @@
       nvidia-vaapi-driver
       vulkan-validation-layers
       vulkan-loader
-      vulkan-tools
     ];
+
+    # Diagnostics (vulkaninfo); extraPackages only adds drivers and layers.
+    environment.systemPackages = [pkgs.vulkan-tools];
   };
 }

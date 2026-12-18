@@ -301,9 +301,13 @@ in
           "SANDBOX_NAME=$name"
         )
 
-        # The sandbox's container engine, if it has one (containers.nix).
+        # The sandbox's container engine, if it has one (containers.nix). Only
+        # with network: the engine runs in the host's network namespace, so
+        # `docker run` would reach the network even from an offline jail.
         local engine="/run/sandbox-podman/$name.sock" engineArgs=()
-        if [ -S "$engine" ]; then
+        if [ -S "$engine" ] && [ "$(cat "$built/network")" != true ]; then
+          echo "sandbox: allowNetwork = false, so no container engine (/run/docker.sock)" >&2
+        elif [ -S "$engine" ]; then
           grant_containers
           engineArgs=(--bind "$engine" /run/docker.sock --symlink ../run /var/run)
           # Podman's API has no BuildKit: the docker CLI must use the classic builder.

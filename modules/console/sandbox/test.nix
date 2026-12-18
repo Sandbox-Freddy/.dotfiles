@@ -35,7 +35,7 @@
     containers = builtins.toFile "containers.nix" ''
       {pkgs}: {
         packages = [pkgs.util-linux pkgs.perl pkgs.docker-client];
-        allowNetwork = false;
+        allowNetwork = true;
       }
     '';
   };
@@ -168,9 +168,13 @@ in
       with subtest("seccomp filter"):
           inside("grep -q 'Seccomp:.2' /proc/self/status")
           # syscall number -> errno; ENOSYS (38) for the denied ones
-          for nr, errno in [(425, 38), (323, 38), (321, 38), (250, 38), (298, 38), (39, 0)]:
+          for nr, errno in [(425, 38), (323, 38), (321, 38), (250, 38), (298, 38), (237, 38), (39, 0)]:
               out = inside(f"perl -e 'syscall({nr}, 0, 0, 0, 0, 0); print $!+0'")
               assert out.strip() == str(errno), f"syscall {nr}: errno {out}, expected {errno}"
+          # socket families: unix/inet allowed, vsock (40) and AF_ALG (38) EAFNOSUPPORT
+          for family, errno in [(1, 0), (2, 0), (40, 97), (38, 97)]:
+              out = inside(f"perl -MSocket -e 'print socket(S, {family}, SOCK_STREAM, 0) ? 0 : $!+0'")
+              assert out.strip() == str(errno), f"socket family {family}: errno {out}, expected {errno}"
 
       with subtest("network follows allowNetwork"):
           inside("test $(grep -c : /proc/net/dev) -eq 1")  # only lo
@@ -254,6 +258,9 @@ in
           inside('! docker run --rm -v "$SANDBOX:/s" img /bin/busybox sh -c "echo x >> /s/.sandbox/config.nix"')
           inside('! docker run --rm -v "$SANDBOX:/s" img /bin/busybox mv /s/.sandbox /s/moved')
           alice("test -f ~/sandboxes/t/.sandbox/config.nix")
+          # offline, the engine stays outside: it runs in the host's network
+          use_config("offline")
+          inside("test ! -e /run/docker.sock")
           # sandboxes without an engine get no socket
           alice("sandbox new u && install -m 644 /etc/sandbox-test/offline.nix ~/sandboxes/u/.sandbox/config.nix")
           alice("sandbox u -- sh -c 'test ! -e /run/docker.sock'")

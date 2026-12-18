@@ -86,6 +86,8 @@ A sandbox can get its own container engine: list it in the host's configuration 
 modules.console.sandbox.containers = ["customer-a"];   # hosts/<host>/configuration.nix
 ```
 
+Only with `allowNetwork = true`: the engine runs in the host's network namespace, so an offline sandbox with a socket could reach the network through `docker run` (or `--network host`). Offline, `sandbox` leaves `/run/docker.sock` out. Names have at most 24 characters; each gets a subordinate id range derived from its name, so removing one from the list leaves the others' images intact.
+
 Inside, `/run/docker.sock` then is a rootless Podman with the Docker API, so `docker build`, `docker run` and `docker compose` work with `docker-client` (and `docker-compose`) from `config.nix`. Builds and containers run outside the jail, but:
 
 - as the user `sandbox-customer-a`, not as you, with images under `/var/lib/sandbox-containers/customer-a/`;
@@ -116,13 +118,13 @@ What does not:
 - Prebuilt binaries run only if nix-ld's loader and libraries suffice; fixed paths like `/usr/lib/…` do not exist.
 - `allowNetwork = true` means no network isolation at all, including `localhost`.
 - No nested user namespaces: tools that build their own sandbox (`bwrap`, `podman`, Chromium/Electron) do not run.
-- Blocked syscalls (`seccomp.c`): io_uring, userfaultfd, eBPF, `perf_event_open`, kernel keyring, mount/module calls, `setns`, `TIOCSTI`. Programs see `ENOSYS` and fall back; `perf` and eBPF tools do not work.
+- Blocked syscalls (`seccomp.c`): io_uring, userfaultfd, eBPF, `perf_event_open`, kernel keyring, mount/module calls, `setns`, NUMA placement (`mbind`, …), `TIOCSTI`. Programs see `ENOSYS` and fall back; `perf` and eBPF tools do not work. Sockets only for unix, IPv4/IPv6 and netlink; other families (vsock, AF_ALG, Bluetooth, …) fail with `EAFNOSUPPORT`.
 - Namespaces are not a VM: kernel bugs outside that filter can still break out.
 - A container engine (see above) runs container code outside the jail's seccomp filter and with user namespaces, as its own user. That is weaker than the jail itself; use it only for sandboxes that need it.
 
 ## Why it is built this way
 
-- **Tested:** `test.nix` boots a VM with this module and checks the promises above (visibility, read-only `.sandbox/`, user namespaces, seccomp, network, project-flake guards, ssh, the git/direnv guards). CI runs it; locally `nix build -L '.#checks.x86_64-linux.sandbox'`.
+- **Tested:** `test.nix` boots a VM with this module and checks the promises above (visibility, read-only `.sandbox/`, user namespaces, seccomp and socket families, network, project-flake guards, ssh, the git/direnv guards, the container engine). CI runs it; locally `nix build -L '.#checks.x86_64-linux.sandbox'`.
 - **`config.nix`, not a flake per sandbox:** a flake would copy the whole folder, credentials included, into the world-readable store. `sandbox` imports only that one file.
 - **`.sandbox/` read-only:** otherwise code inside could rewrite its own configuration, e.g. turn the network on for the next start.
 - **Project flakes evaluated outside, not `nix` inside:** `nix` inside would need the daemon socket, and as a `trusted-user` code could then disable the build sandbox. Instead `sandbox` copies only `flake.nix`/`flake.lock`, evaluates them in pure mode (no reading files outside the flake, no commands; `nixConfig` ignored), builds in Nix's build sandbox and refuses paths leading out of the sandbox folder. Nix's own bugs remain a risk.

@@ -74,7 +74,7 @@
           };
         };
         # VM test of the `sandbox` command; needs KVM.
-        checks = nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+        checks = nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           sandbox = import ./modules/console/sandbox/test.nix {inherit pkgs;};
         };
       }
