@@ -2,7 +2,9 @@
  * Writes the sandbox's seccomp filter (BPF) to stdout; built by package.nix,
  * loaded by bwrap --seccomp. Everything is allowed except kernel interfaces a
  * development jail does not need but kernel exploits like to start from. The
- * list follows what Flatpak and Docker's default profile block.
+ * list is drawn from what Flatpak and Docker's default profile block, minus
+ * what development needs: personality() stays open, so debuggers can turn
+ * off address randomisation (gdb's default).
  *
  * Denied calls fail with ENOSYS ("not implemented"), so programs fall back as
  * on an old kernel (libuv/Node without io_uring, for example) instead of
@@ -13,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static const char *denied[] = {
@@ -35,7 +38,17 @@ static const char *denied[] = {
     "fspick", "open_tree", "move_mount", "mount_setattr",
     /* namespaces beyond the jail's own (--disable-userns covers user ns) */
     "setns",
+    /* obsolete or admin-only: a.out loader, disk quotas */
+    "uselib", "quotactl",
+    /* NUMA page placement: no use here, past bugs in the memory code */
+    "mbind", "migrate_pages", "move_pages", "set_mempolicy",
 };
+
+/* Socket families a jail may open; socket() with any other one fails with
+ * EAFNOSUPPORT, as if the kernel lacked it. Rare families (vsock, TIPC, RDS,
+ * AF_ALG, ...) are reachable without privileges and have a history of local
+ * privilege escalations. Must be sorted. */
+static const int allowed_families[] = {AF_UNIX, AF_INET, AF_INET6, AF_NETLINK};
 
 static void fail(const char *what, int rc) {
     fprintf(stderr, "seccomp: %s failed: %d\n", what, rc);
@@ -67,6 +80,26 @@ int main(void) {
         if (r < 0)
             fail(denied[i], r);
     }
+
+    /* Every family below the last allowed one that is not allowed, then
+     * everything above. The family is an int, so only the low 32 bits count
+     * for the single values; anything with high bits set is >= and denied. */
+    size_t n = sizeof(allowed_families) / sizeof(allowed_families[0]);
+    int last = allowed_families[n - 1];
+    for (int family = 0, next = 0; family < last; family++) {
+        if (family == allowed_families[next]) {
+            next++;
+            continue;
+        }
+        int r = seccomp_rule_add(ctx, SCMP_ACT_ERRNO(EAFNOSUPPORT), SCMP_SYS(socket), 1,
+                                 SCMP_A0(SCMP_CMP_MASKED_EQ, 0xFFFFFFFFu, family));
+        if (r < 0)
+            fail("socket family rule", r);
+    }
+    int sr = seccomp_rule_add(ctx, SCMP_ACT_ERRNO(EAFNOSUPPORT), SCMP_SYS(socket), 1,
+                              SCMP_A0(SCMP_CMP_GE, (scmp_datum_t)last + 1, 0));
+    if (sr < 0)
+        fail("socket family rule", sr);
 
     /* Pushing input into a terminal (TIOCSTI) or the Linux console
      * (TIOCLINUX). The sysctl dev.tty.legacy_tiocsti already stops the

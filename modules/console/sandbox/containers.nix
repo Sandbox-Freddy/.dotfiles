@@ -23,14 +23,18 @@
   owner = hostVariables.username;
   sandboxes = "${config.users.users.${owner}.home}/sandboxes";
 
-  # Subordinate id ranges far above the automatic ones of normal users.
-  subIds = i: [
+  # Subordinate id ranges far above the automatic ones of normal users
+  # (2^30 .. 2^31). The slot comes from the name, not the position in the
+  # list: removing an entry must not move the others, whose images on disk
+  # belong to their range. Two names in one slot fail the build (assertion).
+  slot = name: lib.mod (lib.fromHexString (builtins.substring 0 8 (builtins.hashString "sha256" name))) 16384;
+  subIds = name: [
     {
-      startUid = 1073741824 + i * 65536;
+      startUid = 1073741824 + slot name * 65536;
       count = 65536;
     }
   ];
-  forEach = f: lib.listToAttrs (lib.imap0 f names);
+  forEach = f: lib.listToAttrs (map f names);
 
   # The engine runs as a plain system service, without a systemd user session:
   # manage cgroups directly (in the delegated service cgroup) and log to files
@@ -42,32 +46,40 @@
   '';
 in {
   options.modules.console.sandbox.containers = lib.mkOption {
-    type = with lib.types; listOf (strMatching "[A-Za-z0-9][A-Za-z0-9._-]*");
+    # At most 24 characters: `sandbox-<name>` must fit Linux's 32 for user names.
+    type = with lib.types; listOf (strMatching "[A-Za-z0-9][A-Za-z0-9._-]{0,23}");
     default = [];
     example = ["customer-a"];
     description = "Sandboxes that get their own rootless Podman as /run/docker.sock.";
   };
 
   config = lib.mkIf (names != []) {
+    assertions = [
+      {
+        assertion = lib.allUnique (map slot names);
+        message = "modules.console.sandbox.containers: two names share a subordinate id slot; rename one.";
+      }
+    ];
+
     # /etc/containers: registries, signature policy.
     virtualisation.containers.enable = true;
 
-    users.groups = forEach (_: name: lib.nameValuePair "sandbox-${name}" {});
-    users.users = forEach (i: name:
+    users.groups = forEach (name: lib.nameValuePair "sandbox-${name}" {});
+    users.users = forEach (name:
       lib.nameValuePair "sandbox-${name}" {
         isSystemUser = true;
         group = "sandbox-${name}";
         home = "/var/lib/sandbox-containers/${name}";
         createHome = true;
-        subUidRanges = subIds i;
+        subUidRanges = subIds name;
         subGidRanges = map (r: {
           startGid = r.startUid;
           inherit (r) count;
-        }) (subIds i);
+        }) (subIds name);
       });
 
     # Only you may talk to the engine; `sandbox` mounts the socket into the jail.
-    systemd.sockets = forEach (_: name:
+    systemd.sockets = forEach (name:
       lib.nameValuePair "sandbox-podman-${name}" {
         wantedBy = ["sockets.target"];
         listenStreams = ["/run/sandbox-podman/${name}.sock"];
@@ -78,7 +90,7 @@ in {
         };
       });
 
-    systemd.services = forEach (_: name:
+    systemd.services = forEach (name:
       lib.nameValuePair "sandbox-podman-${name}" {
         description = "Rootless Podman for sandbox ${name}";
         requires = ["sandbox-podman-${name}.socket"];
