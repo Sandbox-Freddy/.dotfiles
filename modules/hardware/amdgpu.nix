@@ -15,8 +15,10 @@
 
     environment.systemPackages = with pkgs; [
       clinfo
+      libva-utils
       rocmPackages.rocm-runtime
       rocmPackages.rocm-smi
+      vulkan-tools
     ];
 
     hardware.graphics.extraPackages = with pkgs; [
@@ -26,7 +28,6 @@
       rocmPackages.clr.icd
       rocmPackages.rocm-runtime
       rocmPackages.rocm-device-libs
-      libva-utils
     ];
 
     environment.sessionVariables.LIBVA_DRIVER_NAME = "radeonsi";
