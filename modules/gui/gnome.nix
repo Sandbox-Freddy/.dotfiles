@@ -12,6 +12,7 @@
     clipboard-history
     color-picker
     dash-to-dock
+    dynamic-music-pill
     in-picture
     system-monitor
     user-themes
@@ -58,6 +59,8 @@ in {
 
     environment.systemPackages =
       (with pkgs; [
+        # Backend for dynamic-music-pill's real-time visualizer
+        cava
         dconf-editor
         ffmpegthumbnailer
         gnome-chess
@@ -99,6 +102,13 @@ in {
           scroll-action = "cycle-windows";
           disable-overview-on-startup = true;
           running-indicator-style = "DOTS";
+        };
+        "org/gnome/shell/extensions/dynamic-music-pill" = {
+          # 2 = Panel: Center Box. The default (0 = Dock) pill injection into
+          # Dash-to-Dock v110 leaves the pill invisible, panel hosting works.
+          target-container = 2;
+          # 3 = Real-Time visualizer, powered by the cava package above
+          visualizer-style = 3;
         };
         "org/gnome/shell" = {
           disable-user-extensions = false;
