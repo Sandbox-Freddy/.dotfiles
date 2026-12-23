@@ -3,6 +3,7 @@ let
 in
   mkHostVariables "freddy-pc" {
     hardware = {
+      openrgb = true;
       yubikey = true;
     };
     software = {

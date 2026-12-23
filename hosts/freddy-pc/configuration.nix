@@ -12,6 +12,11 @@
   boot.kernelPackages = pkgs.linuxPackages_latest;
   boot.kernelParams = ["mem_sleep_default=s2idle"];
 
+  # OpenRGB uses the AMD SMBus for devices that aren't connected via USB.
+  # hardware.i2c loads i2c-dev and grants access to the local desktop session.
+  boot.kernelModules = ["i2c-piix4"];
+  hardware.i2c.enable = true;
+
   # Firmware key enrollment remains a separate, manual step.
   boot.lanzaboote = {
     enable = true;

@@ -39,6 +39,7 @@ let
         amdgpu = false;
         displaylink = false;
         nvidia = false;
+        openrgb = false;
         printing = false;
         scanbutton = false;
         scanner = false;
