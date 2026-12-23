@@ -35,6 +35,9 @@
       "steam.desktop"
       "discord-ptb.desktop"
       "org.gnome.Nautilus.desktop"
+      "org.gnome.TextEditor.desktop"
+      "chrome-agimnkijcaahngcdmfeangaknmldooml-Default.desktop"
+      "chrome-cinhimbnkkaeohfgghhklpknlkffjgod-Default.desktop"
     ];
     lockEnabled = false;
     lockOnSuspend = false;
