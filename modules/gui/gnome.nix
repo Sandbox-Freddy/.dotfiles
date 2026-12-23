@@ -9,10 +9,13 @@
 
   shellExtensions = with pkgs.gnomeExtensions; [
     appindicator
+    caffeine
     clipboard-history
     color-picker
     dash-to-dock
     dynamic-music-pill
+    forge
+    gsconnect
     in-picture
     system-monitor
     user-themes
@@ -57,6 +60,12 @@ in {
     };
     services.desktopManager.gnome.enable = true;
 
+    # Opens TCP/UDP 1714-1764 for GSConnect and enables uinput for remote input.
+    programs.kdeconnect = {
+      enable = true;
+      package = pkgs.gnomeExtensions.gsconnect;
+    };
+
     environment.systemPackages =
       (with pkgs; [
         # Backend for dynamic-music-pill's real-time visualizer
@@ -85,7 +94,7 @@ in {
           clock-show-weekday = true;
           show-battery-percentage = true;
           color-scheme = "prefer-dark";
-          gtk-theme = "Yaru";
+          gtk-theme = "Yaru-dark";
           cursor-theme = "Yaru";
           icon-theme = "Papirus-Dark";
         };
