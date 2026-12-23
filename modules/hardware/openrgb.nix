@@ -1,5 +1,6 @@
 {
   config,
+  hostVariables,
   lib,
   pkgs,
   ...
@@ -59,5 +60,20 @@ in {
     # needs the application and its upstream device permissions.
     environment.systemPackages = [openrgb];
     services.udev.packages = [pkgs.openrgb];
+
+    # OpenRGB's built-in autostart writes /proc/self/exe (the unwrapped binary),
+    # bypassing both the plugin directory wrapper and GTK_THEME/XDG_DATA_DIRS.
+    # Disable the built-in autostart in OpenRGB so ~/.config/autostart/OpenRGB.desktop
+    # does not launch a second, unwrapped instance.
+    home-manager.users.${hostVariables.username}.xdg.configFile."autostart/openrgb-nix.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=OpenRGB
+      Icon=OpenRGB
+      Categories=Utility;
+      StartupNotify=true
+      Terminal=false
+      Exec=${openrgb}/bin/openrgb --startminimized
+    '';
   };
 }
