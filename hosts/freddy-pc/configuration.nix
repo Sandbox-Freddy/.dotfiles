@@ -51,6 +51,7 @@
   home-manager.users.${hostVariables.username} = {
     home.packages = with pkgs; [
       asunder
+      cavasik
       chrome-wayland
       ffmpeg
       github-cli
