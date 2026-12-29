@@ -32,5 +32,7 @@
         extraPkgs = pkgs: [pkgs.pipewire pkgs.pkgsi686Linux.pipewire];
       };
     };
+
+    environment.systemPackages = [pkgs.epic-games-launcher];
   };
 }
