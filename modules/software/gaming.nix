@@ -23,8 +23,7 @@
       enable = true;
       gamescopeSession = {
         enable = true;
-        args = ["--hdr-enabled"];
-        env.DXVK_HDR = "1";
+
       };
       remotePlay.openFirewall = true;
       extraCompatPackages = [pkgs.proton-ge-bin];
@@ -34,7 +33,11 @@
     };
 
     environment.systemPackages = with pkgs; [
-      unstable.heroic
+      (unstable.heroic.override {
+        extraPkgs = pkgs: [
+          pkgs.gamemode
+        ];
+      })
     ];
   };
 }
