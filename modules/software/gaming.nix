@@ -33,6 +33,8 @@
       };
     };
 
-    environment.systemPackages = [pkgs.epic-games-launcher];
+    environment.systemPackages = with pkgs; [
+      unstable.heroic
+    ];
   };
 }

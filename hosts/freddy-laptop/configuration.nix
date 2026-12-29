@@ -33,7 +33,7 @@
       "dev.zed.Zed.desktop"
       "SourceGit.desktop"
       "steam.desktop"
-      "epic-games-launcher.desktop"
+      "com.heroicgameslauncher.hgl.desktop"
       "org.gnome.Nautilus.desktop"
     ];
     lockEnabled = false;
