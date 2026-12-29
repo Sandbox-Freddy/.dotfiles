@@ -4,6 +4,7 @@ in
   mkHostVariables "freddy-pc" {
     hardware = {
       openrgb = true;
+      printing = true;
       yubikey = true;
     };
     software = {

@@ -32,6 +32,19 @@
           description = "Epson XP-3105 (WiFi)";
           deviceUri = "ipp://${hostVariables.printerIp}/ipp/print";
           model = "epson-inkjet-printer-escpr/Epson-XP-3100_Series-epson-escpr-en.ppd";
+          # Printer defaults as currently set in GNOME/CUPS
+          # (`lpoptions -p XP-3100 -l`); changes made in GNOME afterwards
+          # are imperative CUPS state and must be mirrored here to survive
+          # a rebuild.
+          ppdOptions = {
+            PageSize = "A4";
+            MediaType = "PLAIN_NORMAL";
+            Ink = "COLOR";
+            Duplex = "None";
+            Brightness = "0";
+            Contrast = "0";
+            Saturation = "0";
+          };
         }
       ];
     };
