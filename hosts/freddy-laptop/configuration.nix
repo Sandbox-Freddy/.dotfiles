@@ -33,7 +33,7 @@
       "dev.zed.Zed.desktop"
       "SourceGit.desktop"
       "steam.desktop"
-      "discord-ptb.desktop"
+      "epic-games-launcher.desktop"
       "org.gnome.Nautilus.desktop"
     ];
     lockEnabled = false;
