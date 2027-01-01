@@ -32,9 +32,11 @@
     };
 
     environment.systemPackages = with pkgs; [
+      mangohud
       (unstable.heroic.override {
         extraPkgs = pkgs: [
           pkgs.gamemode
+          pkgs.mangohud
         ];
       })
     ];
